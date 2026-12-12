@@ -23,6 +23,12 @@
     (function() {
         var markdown = `{{MARKDOWN_CONTENT}}`;
 
+        // Tell the host this is a legitimately empty document so its
+        // blank-page detection does not reload it.
+        if (markdown.trim().length === 0) {
+            document.body.setAttribute('data-mv-empty', '1');
+        }
+
         if (typeof marked !== 'undefined') {
             var rawHTML = marked.parse(markdown);
             if (typeof DOMPurify !== 'undefined') {
@@ -69,6 +75,15 @@
             var pre = document.createElement('pre');
             pre.textContent = markdown;
             el.appendChild(pre);
+        }
+
+        // Rendering nothing is legitimate (e.g. a file with only comments);
+        // flag it so the host's blank-page check does not reload the page.
+        // This only runs when the page's script actually executed, which is
+        // exactly the condition that separates "empty" from "failed to load".
+        var renderedContent = document.getElementById('content');
+        if (renderedContent && renderedContent.children.length === 0) {
+            document.body.setAttribute('data-mv-empty', '1');
         }
 
         // Sanitize mermaid text for securityLevel:'loose' while preventing XSS
@@ -1256,6 +1271,16 @@
     function setContentWidth(px) {
         document.getElementById('content').style.maxWidth = px + 'px';
     }
+
+    // Report the scroll offset so the host can restore it after a reload.
+    var _scrollReportTimer = null;
+    window.addEventListener('scroll', function() {
+        if (_scrollReportTimer) return;
+        _scrollReportTimer = setTimeout(function() {
+            _scrollReportTimer = null;
+            postToHandler('scrollPosition', Math.round(window.scrollY));
+        }, 150);
+    }, { passive: true });
 
     </script>
 </body>

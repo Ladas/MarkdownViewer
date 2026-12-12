@@ -215,7 +215,10 @@ public enum SourceHighlighter {
     // MARK: - Page Wrapper
 
     private static func wrapInPage(_ content: String) -> String {
-        """
+        // An empty document is legitimate; flag it so the host's blank-page
+        // check does not reload it.
+        let emptyAttribute = content.isEmpty ? " data-mv-empty=\"1\"" : ""
+        return """
         <!DOCTYPE html>
         <html>
         <head>
@@ -278,7 +281,7 @@ public enum SourceHighlighter {
         }
         </style>
         </head>
-        <body><pre>\(content)</pre></body>
+        <body\(emptyAttribute)><pre>\(content)</pre></body>
         </html>
         """
     }
