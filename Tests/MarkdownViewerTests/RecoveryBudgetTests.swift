@@ -9,39 +9,54 @@ struct RecoveryBudgetTests {
 
     @Test func allowsAttemptsUpToLimit() {
         var budget = RecoveryBudget(maxAttempts: 3, window: 60)
-        #expect(budget.consume(at: start))
-        #expect(budget.consume(at: start.addingTimeInterval(1)))
-        #expect(budget.consume(at: start.addingTimeInterval(2)))
+        let first = budget.consume(at: start)
+        let second = budget.consume(at: start.addingTimeInterval(1))
+        let third = budget.consume(at: start.addingTimeInterval(2))
+        #expect(first)
+        #expect(second)
+        #expect(third)
     }
 
     @Test func refusesAttemptsOverLimit() {
         var budget = RecoveryBudget(maxAttempts: 2, window: 60)
-        #expect(budget.consume(at: start))
-        #expect(budget.consume(at: start.addingTimeInterval(1)))
-        #expect(!budget.consume(at: start.addingTimeInterval(2)))
+        let first = budget.consume(at: start)
+        let second = budget.consume(at: start.addingTimeInterval(1))
+        let third = budget.consume(at: start.addingTimeInterval(2))
+        #expect(first)
+        #expect(second)
+        #expect(!third)
     }
 
     @Test func failedAttemptsDoNotCount() {
         var budget = RecoveryBudget(maxAttempts: 1, window: 60)
-        #expect(budget.consume(at: start))
-        #expect(!budget.consume(at: start.addingTimeInterval(1)))
-        #expect(!budget.consume(at: start.addingTimeInterval(2)))
+        let first = budget.consume(at: start)
+        let second = budget.consume(at: start.addingTimeInterval(1))
+        let third = budget.consume(at: start.addingTimeInterval(2))
+        #expect(first)
+        #expect(!second)
+        #expect(!third)
     }
 
     @Test func refillsAfterWindow() {
         var budget = RecoveryBudget(maxAttempts: 1, window: 60)
-        #expect(budget.consume(at: start))
-        #expect(!budget.consume(at: start.addingTimeInterval(30)))
+        let first = budget.consume(at: start)
+        let blocked = budget.consume(at: start.addingTimeInterval(30))
         // The first attempt has aged out.
-        #expect(budget.consume(at: start.addingTimeInterval(61)))
+        let afterWindow = budget.consume(at: start.addingTimeInterval(61))
+        #expect(first)
+        #expect(!blocked)
+        #expect(afterWindow)
     }
 
     @Test func resetRestoresBudget() {
         var budget = RecoveryBudget(maxAttempts: 1, window: 60)
-        #expect(budget.consume(at: start))
-        #expect(!budget.consume(at: start))
+        let first = budget.consume(at: start)
+        let blocked = budget.consume(at: start)
         budget.reset()
-        #expect(budget.consume(at: start))
+        let afterReset = budget.consume(at: start)
+        #expect(first)
+        #expect(!blocked)
+        #expect(afterReset)
     }
 
     @Test func defaultsAreBounded() {
