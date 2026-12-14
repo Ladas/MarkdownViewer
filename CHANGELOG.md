@@ -50,12 +50,21 @@
 - Comments panel count badge includes both review notes and inline comments
 - `baseURL` set on WKWebView so relative links and images resolve correctly
 
+### Bug Fixes
+
+- **Blank preview page** — the rendered page no longer intermittently comes up empty. Content loads now go through a single coalescing pipeline, so a theme restore right after window creation can no longer cancel the initial load
+- Scroll position is reported by the page instead of being read back before a reload, removing a JavaScript callback that could silently block content updates
+- The preview self-heals: navigation failures, a terminated web content process, a load that never finishes (10s watchdog), and a blank page detected after load or when the window becomes key all trigger a reload (capped at 3 attempts per minute)
+- Reloads bypass the WebKit cache so a rewritten preview file is never served from a stale copy
+- Empty documents (empty markdown, or the Source MD / HTML previews of an empty file) are flagged as intentionally empty and are not treated as blank pages
+
 ### Tests
 
 - `InlineCommentTests` — model encoding/decoding, store CRUD (append, delete, update, save), sidecar file naming
 - `ChatMessageTests` — message model encoding/decoding, role raw values
 - `ChatHistoryManagerTests` — file key determinism, session ID persistence and reset, append/load/save/clear, `.claude-chat/` directory creation
 - `ClaudeCLIRunnerTests` — git root discovery, initialization, cancel when not running, claude path resolution
+- `RecoveryBudgetTests` — reload budget limit, refill after the window elapses, reset
 - `PanelFunctionalityTests` — 50+ tests covering all panels:
   - TOC panel: heading parsing, code block filtering, sequential IDs, level matching
   - Comments panel: review note extraction/replace/insert, inline comment CRUD, resolved note detection, button label logic

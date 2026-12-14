@@ -32,32 +32,41 @@ struct MarkdownWebView: NSViewRepresentable {
     var onExplainWithClaude: ((String) -> Void)?
     var onAskClaude: ((String) -> Void)?
 
+    /// Script message handlers registered on the user content controller.
+    /// Keep in sync with the branches in `Coordinator.userContentController(_:didReceive:)`.
+    static let scriptMessageHandlers = [
+        "copyImage", "copyRendered", "exportHTML", "copyGoogleDocs", "captureGif",
+        "renderSvgResvg", "saveDiagram", "editNote", "addNoteAtHeading", "scrollPosition"
+    ]
+
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        config.userContentController.add(context.coordinator, name: "copyImage")
-        config.userContentController.add(context.coordinator, name: "copyRendered")
-        config.userContentController.add(context.coordinator, name: "exportHTML")
-        config.userContentController.add(context.coordinator, name: "copyGoogleDocs")
-        config.userContentController.add(context.coordinator, name: "captureGif")
-        config.userContentController.add(context.coordinator, name: "renderSvgResvg")
-        config.userContentController.add(context.coordinator, name: "saveDiagram")
-        config.userContentController.add(context.coordinator, name: "editNote")
-        config.userContentController.add(context.coordinator, name: "addNoteAtHeading")
+        for name in MarkdownWebView.scriptMessageHandlers {
+            config.userContentController.add(context.coordinator, name: name)
+        }
         let webView = MarkdownWKWebView(frame: .zero, configuration: config)
         webView.coordinator = context.coordinator
         webView.navigationDelegate = context.coordinator
         webView.allowsMagnification = true
-        context.coordinator.lastMarkdown = markdown
-        context.coordinator.lastOverrideHTML = overrideHTML
-        context.coordinator.lastContentWidth = contentWidth
-        context.coordinator.fileURL = fileURL
-        let scope = MarkdownWebView.accessScope(markdown: markdown, fileURL: fileURL)
-        context.coordinator.accessScope = scope
 
-        let baseURL = fileURL?.deletingLastPathComponent()
-        var html = overrideHTML ?? HTMLRenderer.render(markdown: markdown)
-        html = injectTheme(html)
-        loadHTML(html, in: webView, baseURL: baseURL, accessScope: scope)
+        let coord = context.coordinator
+        coord.lastMarkdown = markdown
+        coord.lastOverrideHTML = overrideHTML
+        coord.lastThemeVersion = themeVersion
+        coord.lastAppearanceMode = appearanceMode
+        coord.lastContentWidth = contentWidth
+        coord.fileURL = fileURL
+        let scope = MarkdownWebView.accessScope(markdown: markdown, fileURL: fileURL)
+        coord.accessScope = scope
+
+        coord.applyAppearance(appearanceMode, to: webView)
+        coord.observeWindow(of: webView)
+        coord.load(
+            html: injectTheme(overrideHTML ?? HTMLRenderer.render(markdown: markdown)),
+            baseURL: fileURL?.deletingLastPathComponent(),
+            scope: scope,
+            in: webView
+        )
         return webView
     }
 
@@ -93,13 +102,12 @@ struct MarkdownWebView: NSViewRepresentable {
             coord.lastOverrideHTML = overrideHTML
             coord.lastThemeVersion = themeVersion
             coord.lastSearchText = nil
-            coord.pageLoaded = false
-            var htmlToLoad = overrideHTML ?? HTMLRenderer.render(markdown: markdown)
-            htmlToLoad = injectTheme(htmlToLoad)
-            webView.evaluateJavaScript("window.scrollY") { result, _ in
-                coord.savedScrollY = result as? Double ?? 0
-                loadHTML(htmlToLoad, in: webView, baseURL: baseURL, accessScope: scope)
-            }
+            coord.load(
+                html: injectTheme(overrideHTML ?? HTMLRenderer.render(markdown: markdown)),
+                baseURL: baseURL,
+                scope: scope,
+                in: webView
+            )
             return
         }
 
@@ -160,22 +168,6 @@ struct MarkdownWebView: NSViewRepresentable {
         }
     }
 
-    private func loadHTML(_ html: String, in webView: WKWebView, baseURL: URL?, accessScope: URL?) {
-        guard let baseURL = baseURL else {
-            webView.loadHTMLString(html, baseURL: nil)
-            return
-        }
-
-        let scope = accessScope ?? baseURL
-        let tempURL = MarkdownWebView.tempFileURL(inDirectory: baseURL)
-        do {
-            try html.write(to: tempURL, atomically: true, encoding: .utf8)
-            webView.loadFileURL(tempURL, allowingReadAccessTo: scope)
-        } catch {
-            webView.loadHTMLString(html, baseURL: baseURL)
-        }
-    }
-
     private func injectTheme(_ html: String) -> String {
         var result = html
         if !mermaidThemeJSON.isEmpty {
@@ -195,9 +187,10 @@ struct MarkdownWebView: NSViewRepresentable {
 
     static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
         let controller = webView.configuration.userContentController
-        for name in ["copyImage", "copyRendered", "copyGoogleDocs", "captureGif", "renderSvgResvg", "saveDiagram", "exportHTML", "editNote", "addNoteAtHeading"] {
+        for name in scriptMessageHandlers {
             controller.removeScriptMessageHandler(forName: name)
         }
+        coordinator.teardown()
     }
 
     func makeCoordinator() -> Coordinator {
@@ -354,6 +347,7 @@ struct MarkdownWebView: NSViewRepresentable {
         var lastAppearanceMode: String = "auto"
         var lastContentWidth: Double = 980
         var pageLoaded = false
+        /// Last scroll offset reported by the page. Restored after a reload.
         var savedScrollY: Double = 0
         var pendingSearch: String?
         var onSearchResult: ((Int, Int) -> Void)?
@@ -364,6 +358,196 @@ struct MarkdownWebView: NSViewRepresentable {
         var onCommentNote: ((String) -> Void)?
         var onExplainWithClaude: ((String) -> Void)?
         var onAskClaude: ((String) -> Void)?
+
+        // MARK: - Load state
+
+        /// What should be on screen. Kept so the coordinator can rebuild the
+        /// page after a failed navigation or a web content process crash.
+        private var currentHTML: String?
+        private var currentBaseURL: URL?
+        private var currentScope: URL?
+        private weak var webView: WKWebView?
+        private var isLoading = false
+        private var pendingReload = false
+        private var loadAttempt = 0
+        private var restoreScrollY: Double = 0
+        private var verifyingContent = false
+        private var recovery = RecoveryBudget()
+        private var windowObserver: NSObjectProtocol?
+
+        /// A navigation that neither finishes nor fails leaves a blank view.
+        /// Reload if it has been in flight this long.
+        private static let loadTimeout: TimeInterval = 10
+
+        // MARK: - Loading
+
+        /// Shows `html` in the web view.
+        ///
+        /// Every content update goes through here. If a navigation is already in
+        /// flight the request is coalesced into `pendingReload` and started from
+        /// `didFinish` — issuing a second `loadFileRequest` for the same URL
+        /// makes WebKit cancel the first one, which can leave an empty document.
+        func load(html: String, baseURL: URL?, scope: URL?, in webView: WKWebView) {
+            let previousHTML = currentHTML
+            let documentChanged = currentBaseURL != baseURL
+
+            self.webView = webView
+            currentHTML = html
+            currentBaseURL = baseURL
+            currentScope = scope
+
+            // Scroll offsets belong to the document, not to the view.
+            if documentChanged { savedScrollY = 0 }
+
+            if isLoading {
+                if html != previousHTML || documentChanged { pendingReload = true }
+                return
+            }
+            performLoad()
+        }
+
+        /// Starts a load of `currentHTML` and arms the watchdog for it.
+        private func performLoad() {
+            guard let webView, let html = currentHTML else { return }
+            // Invalidate any watchdog left over from a previous attempt.
+            loadAttempt += 1
+            isLoading = true
+            pendingReload = false
+            pageLoaded = false
+            verifyingContent = false
+            restoreScrollY = savedScrollY
+            savedScrollY = 0
+            armWatchdog(attempt: loadAttempt)
+            writeAndLoad(html: html, baseURL: currentBaseURL, scope: currentScope, in: webView)
+        }
+
+        private func armWatchdog(attempt: Int) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.loadTimeout) { [weak self] in
+                guard let self, self.isLoading, self.loadAttempt == attempt else { return }
+                self.recover("load did not finish within \(Int(Self.loadTimeout))s")
+            }
+        }
+
+        /// Writes the page next to the markdown file so relative links resolve,
+        /// then loads it. Falls back to `loadHTMLString` when that is not possible.
+        private func writeAndLoad(html: String, baseURL: URL?, scope: URL?, in webView: WKWebView) {
+            if let baseURL {
+                let tempURL = MarkdownWebView.tempFileURL(inDirectory: baseURL)
+                if (try? html.write(to: tempURL, atomically: true, encoding: .utf8)) != nil {
+                    var request = URLRequest(url: tempURL)
+                    // The file is rewritten on every load; never serve a stale copy.
+                    request.cachePolicy = .reloadIgnoringLocalCacheData
+                    _ = webView.loadFileRequest(request, allowingReadAccessTo: scope ?? baseURL)
+                    return
+                }
+            }
+            webView.loadHTMLString(html, baseURL: baseURL)
+        }
+
+        // MARK: - Recovery
+
+        /// Rebuilds the page after a failed or stuck navigation. Attempts are
+        /// capped by `recovery` so a page that cannot render does not loop.
+        private func recover(_ reason: String) {
+            guard webView != nil, currentHTML != nil else { return }
+            isLoading = false
+            pendingReload = false
+            verifyingContent = false
+            guard recovery.consume(at: Date()) else {
+                NSLog("MarkdownViewer: giving up on reload (\(reason))")
+                return
+            }
+            NSLog("MarkdownViewer: reloading page (\(reason))")
+            performLoad()
+        }
+
+        /// A cancelled navigation is the expected result of superseding one
+        /// load with another, or of cancelling a link click.
+        static func isCancellation(_ error: Error) -> Bool {
+            let nsError = error as NSError
+            if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
+                return true
+            }
+            // WebKitErrorFrameLoadInterruptedByPolicyChange
+            return nsError.domain == "WebKitErrorDomain" && nsError.code == 102
+        }
+
+        /// Checks that the page is not blank, reloading it if it is.
+        private func verifyContent(in webView: WKWebView, context: String, attempt: Int = 0) {
+            guard webView === self.webView, !verifyingContent else { return }
+            verifyingContent = true
+            webView.evaluateJavaScript(Self.contentHealthScript) { [weak self, weak webView] result, error in
+                guard let self else { return }
+                self.verifyingContent = false
+                guard let webView, webView === self.webView, self.pageLoaded, !self.isLoading else { return }
+
+                let state = (result as? String) ?? (error == nil ? "loading" : "blank")
+                switch state {
+                case "ok":
+                    // A good page earns a fresh recovery budget.
+                    self.recovery.reset()
+                case "loading", "no-body":
+                    guard attempt < 3 else {
+                        self.recover("page stuck in '\(state)' after \(context)")
+                        return
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                        self?.verifyContent(in: webView, context: context, attempt: attempt + 1)
+                    }
+                default:
+                    self.recover("blank page after \(context)")
+                }
+            }
+        }
+
+        func observeWindow(of webView: WKWebView) {
+            if let observer = windowObserver {
+                NotificationCenter.default.removeObserver(observer)
+                windowObserver = nil
+            }
+            windowObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
+            ) { [weak self, weak webView] note in
+                guard let self, let webView,
+                      let window = note.object as? NSWindow,
+                      webView.window === window,
+                      self.pageLoaded, !self.isLoading else { return }
+                // The web content process can be killed while the window is in
+                // the background; nothing reloads it until the user looks again.
+                self.verifyContent(in: webView, context: "window activation")
+            }
+        }
+
+        func teardown() {
+            if let observer = windowObserver {
+                NotificationCenter.default.removeObserver(observer)
+                windowObserver = nil
+            }
+            // Invalidate any pending watchdog callback.
+            loadAttempt += 1
+            isLoading = false
+            pendingReload = false
+            currentHTML = nil
+            currentBaseURL = nil
+            currentScope = nil
+            webView = nil
+        }
+
+        /// Reports whether the page actually produced something visible.
+        /// Used to detect the "blank page" state and reload automatically.
+        static let contentHealthScript = """
+        (function() {
+            if (document.readyState !== 'complete') return 'loading';
+            if (!document.body) return 'no-body';
+            // Empty documents are legitimate — the template flags them.
+            if (document.body.getAttribute('data-mv-empty') === '1') return 'ok';
+            var content = document.getElementById('content');
+            if (content && content.children.length > 0) return 'ok';
+            if ((document.body.innerText || '').trim().length > 0) return 'ok';
+            if (document.querySelector('img, svg, canvas, video, table, hr, iframe')) return 'ok';
+            return 'blank';
+        })()
+        """
 
         // MARK: - WKScriptMessageHandler
 
@@ -398,6 +582,10 @@ struct MarkdownWebView: NSViewRepresentable {
                 if let dict = message.body as? [String: Any],
                    let heading = dict["heading"] as? String {
                     onAddNoteAtHeading?(heading)
+                }
+            } else if message.name == "scrollPosition" {
+                if let number = message.body as? NSNumber {
+                    savedScrollY = max(0, number.doubleValue)
                 }
             }
         }
@@ -674,18 +862,57 @@ struct MarkdownWebView: NSViewRepresentable {
         // MARK: - WKNavigationDelegate
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            isLoading = false
             pageLoaded = true
-            webView.evaluateJavaScript("if (typeof setContentWidth === 'function') { setContentWidth(\(Int(lastContentWidth))); }") { _, _ in }
-            if savedScrollY > 0 {
-                let y = savedScrollY
-                savedScrollY = 0
+
+            // A newer page arrived while this one was loading.
+            if pendingReload {
+                pendingReload = false
+                performLoad()
+                return
+            }
+
+            if restoreScrollY > 0 {
+                let y = restoreScrollY
+                restoreScrollY = 0
                 webView.evaluateJavaScript("window.scrollTo(0, \(y))") { _, _ in }
             }
+            webView.evaluateJavaScript("if (typeof setContentWidth === 'function') { setContentWidth(\(Int(lastContentWidth))); }") { _, _ in }
             if let search = pendingSearch {
                 pendingSearch = nil
                 performSearch(search, in: webView)
             }
             applyAppearance(lastAppearanceMode, to: webView)
+            verifyContent(in: webView, context: "load")
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            didFailProvisionalNavigation navigation: WKNavigation!,
+            withError error: Error
+        ) {
+            navigationFailed(error, in: webView)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            navigationFailed(error, in: webView)
+        }
+
+        /// A navigation can be killed while the page is in flight — most often
+        /// the web content process exiting. That leaves the view blank; reload.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            guard webView === self.webView else { return }
+            pageLoaded = false
+            recover("web content process terminated")
+        }
+
+        private func navigationFailed(_ error: Error, in webView: WKWebView) {
+            guard webView === self.webView else { return }
+            if Self.isCancellation(error) {
+                // Superseded on purpose; the load that replaced it reports back.
+                return
+            }
+            recover("navigation failed: \(error.localizedDescription)")
         }
 
         func webView(
@@ -911,5 +1138,32 @@ class MarkdownWKWebView: WKWebView {
             guard let text = result as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
             self?.coordinator?.onAskClaude?(text)
         }
+    }
+}
+
+// MARK: - Recovery budget
+
+/// Bounds automatic reload attempts so that a page which cannot render does not
+/// produce an endless reload loop. Refills once a reload succeeds.
+struct RecoveryBudget {
+    let maxAttempts: Int
+    let window: TimeInterval
+    private var attempts: [Date] = []
+
+    init(maxAttempts: Int = 3, window: TimeInterval = 60) {
+        self.maxAttempts = maxAttempts
+        self.window = window
+    }
+
+    /// Records an attempt at `date` and reports whether it is within budget.
+    mutating func consume(at date: Date) -> Bool {
+        attempts.removeAll { date.timeIntervalSince($0) > window }
+        guard attempts.count < maxAttempts else { return false }
+        attempts.append(date)
+        return true
+    }
+
+    mutating func reset() {
+        attempts.removeAll()
     }
 }
