@@ -19,6 +19,27 @@ public struct ResolvedBatch: Identifiable {
     public let diff: String
 }
 
+// MARK: - Path Click Tracker
+
+/// Distinguishes the single click that copies the path from the second click of
+/// a double-click that reveals the file in Finder.
+struct PathClickTracker {
+    let doubleClickInterval: TimeInterval
+    private(set) var lastClick: Date = .distantPast
+
+    init(doubleClickInterval: TimeInterval = 0.5) {
+        self.doubleClickInterval = doubleClickInterval
+    }
+
+    /// Records a click at `date` and reports whether it completed a double-click.
+    /// The tracker resets after a double-click, so a following click starts over.
+    mutating func registerClick(at date: Date) -> Bool {
+        let isSecondClick = date.timeIntervalSince(lastClick) < doubleClickInterval
+        lastClick = isSecondClick ? .distantPast : date
+        return isSecondClick
+    }
+}
+
 // MARK: - TOC Entry
 
 public struct TOCEntry: Identifiable {
@@ -214,6 +235,9 @@ public struct ContentView: View {
     @State private var inlineCommentText = ""
     @State private var inlineCommentRef = ""
     @State private var editingInlineCommentId: UUID? = nil
+    /// When the Path button was last clicked, used to tell a double-click
+    /// (reveal in Finder) from a single click (copy path).
+    @State private var pathClickTracker = PathClickTracker(doubleClickInterval: NSEvent.doubleClickInterval)
     @FocusState private var isSearchFocused: Bool
     @FocusState private var isNoteFocused: Bool
 
@@ -595,11 +619,9 @@ public struct ContentView: View {
                 .help("Content width: \(Int(contentWidth))px")
             if let url = fileURL {
                 actionButton("Path", icon: "doc.on.clipboard") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(url.path, forType: .string)
-                    showCopiedToast()
+                    handlePathButton(for: url)
                 }
-                .help(url.path)
+                .help("\(url.path)\n\nClick to copy path · double-click to reveal in Finder")
             }
             if let url = fileURL {
                 actionButton("Agent", icon: "arrow.up.doc.on.clipboard") {
@@ -1189,6 +1211,20 @@ public struct ContentView: View {
                 NSAlert(error: error).runModal()
             }
         }
+    }
+
+    // MARK: - Path Button
+
+    /// A single click copies the path. A second click within the system
+    /// double-click interval reveals the file in Finder instead.
+    private func handlePathButton(for url: URL) {
+        if pathClickTracker.registerClick(at: Date()) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url.path, forType: .string)
+        showCopiedToast()
     }
 
     private func showCopiedToast() {
