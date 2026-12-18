@@ -55,13 +55,38 @@ make install
 
 This downloads JS dependencies, builds a release binary, creates the `.app` bundle, and copies it to `/Applications`.
 
+### Code signing
+
+The app is not notarized. By default `make` signs with a local development
+identity named `MarkdownViewer Dev` if one exists, and falls back to ad-hoc
+signing (`-`) otherwise.
+
+Create the identity once:
+
+```bash
+make signing-identity
+```
+
+This generates a self-signed code-signing certificate in your login keychain.
+It matters for more than Gatekeeper: ad-hoc signing has no certificate, so the
+app's *designated requirement* degrades to the binary's CDHash. The CDHash
+changes on every build, so macOS treats each rebuild as a different
+application and resets **File > Open Recent** (plus any privacy permissions
+granted to the app). A certificate makes the requirement stable:
+
+```
+identifier "com.local.MarkdownViewer" and certificate leaf = H"..."
+```
+
+so recents and permissions survive `make install`.
+
 ### From release
 
 Download the latest `.zip` from [Releases](https://github.com/Ladas/MarkdownViewer/releases), unzip, and drag `MarkdownViewer.app` to `/Applications`.
 
 ### First launch
 
-The app is ad-hoc signed (not notarized). On first launch:
+The app is not notarized. On first launch:
 
 1. Right-click `MarkdownViewer.app` in `/Applications`
 2. Click **Open**
