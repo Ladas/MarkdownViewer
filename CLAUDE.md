@@ -11,7 +11,8 @@ Native macOS Markdown viewer with Mermaid diagram support. SwiftUI app using WKW
 | `make deps` | Download JS vendor libs (marked, mermaid, DOMPurify, github-markdown-css) |
 | `make build` | Build release binary (runs `deps` first) |
 | `make test` | Run unit tests (needs Xcode for Swift Testing framework) |
-| `make app` | Create `.app` bundle with ad-hoc signing |
+| `make app` | Create `.app` bundle, signed with `MarkdownViewer Dev` if available |
+| `make signing-identity` | Create the local self-signed code-signing identity (once) |
 | `make install` | Build + install to `/Applications` |
 | `make clean` | Remove build artifacts |
 

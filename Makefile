@@ -1,7 +1,25 @@
-.PHONY: deps verify-deps build test icon app install clean
+.PHONY: deps verify-deps build test icon app install signing-identity clean
 
 APP_NAME = MarkdownViewer
 VENDOR_DIR = Sources/MarkdownViewerLib/Resources/vendor
+
+# SwiftUI in SDK 27+ implements @State as a macro from the SwiftUIMacros plugin,
+# which ships only with full Xcode. With CommandLineTools alone, build against
+# the newest SDK that still declares @State as a property wrapper.
+ifeq ($(wildcard /Applications/Xcode*.app),)
+  SWIFT_SDK ?= $(shell xcrun --sdk macosx26.5 --show-sdk-path 2>/dev/null)
+endif
+SWIFT_SDK_FLAG = $(if $(SWIFT_SDK),--sdk "$(SWIFT_SDK)")
+
+# Code signing. Ad-hoc signing ("-") embeds no certificate, so the app's
+# designated requirement degrades to the binary CDHash. The CDHash changes on
+# every build, which makes LaunchServices and TCC treat each rebuild as a
+# different app: File > Open Recent is reset and privacy grants are lost.
+# Signing with any certificate gives a stable requirement instead, so prefer
+# the local development identity created by `make signing-identity`.
+CODESIGN_IDENTITY ?= $(shell security find-identity -p codesigning -v 2>/dev/null | \
+	sed -n 's/.*"\(MarkdownViewer Dev\)".*/\1/p' | head -1)
+CODESIGN_SIGN = $(if $(CODESIGN_IDENTITY),$(CODESIGN_IDENTITY),-)
 
 # Pinned versions
 MARKED_VERSION = 15.0.8
@@ -49,28 +67,35 @@ verify-deps:
 	@echo "All checksums verified."
 
 build: deps
-	swift build -c release
+	swift build -c release $(SWIFT_SDK_FLAG)
 
 test:
-	swift test
+	swift test $(SWIFT_SDK_FLAG)
 
 icon:
 	swift scripts/generate-icon.swift
+
+signing-identity:
+	@chmod +x scripts/create-signing-identity.sh
+	@scripts/create-signing-identity.sh
 
 app: build icon
 	@rm -rf $(APP_NAME).app
 	@mkdir -p $(APP_NAME).app/Contents/MacOS
 	@mkdir -p $(APP_NAME).app/Contents/Resources
-	@BIN_PATH=$$(swift build -c release --show-bin-path) && \
+	@BIN_PATH=$$(swift build -c release $(SWIFT_SDK_FLAG) --show-bin-path) && \
 		cp "$$BIN_PATH/$(APP_NAME)" $(APP_NAME).app/Contents/MacOS/ && \
 		cp -r "$$BIN_PATH/MarkdownViewer_MarkdownViewerLib.bundle" $(APP_NAME).app/Contents/Resources/ 2>/dev/null || true
 	@cp Info.plist $(APP_NAME).app/Contents/
 	@cp AppIcon.icns $(APP_NAME).app/Contents/Resources/ 2>/dev/null || true
 	@echo -n "APPL????" > $(APP_NAME).app/Contents/PkgInfo
-	@codesign --force --sign - $(APP_NAME).app
-	@echo "Built $(APP_NAME).app"
+	@codesign --force --sign "$(CODESIGN_SIGN)" $(APP_NAME).app
+	@echo "Built $(APP_NAME).app (signed with: $(CODESIGN_SIGN))"
 
+# Replace rather than merge the bundle: `cp -r` into an existing directory
+# leaves stale files from the previous build behind.
 install: app
+	@rm -rf /Applications/$(APP_NAME).app
 	@cp -r $(APP_NAME).app /Applications/
 	@echo "Installed to /Applications/$(APP_NAME).app"
 	@echo "To set as default for .md files:"
