@@ -44,6 +44,7 @@
 
 ### Improvements
 
+- **Path button** — double-click it to reveal the file in Finder with the file selected; a single click still copies the path to the clipboard
 - Larger default window size (1300×900) for better readability
 - Larger default chat panel height (400px, expandable to 1200px)
 - Chat input field expands up to 15 lines for longer prompts
