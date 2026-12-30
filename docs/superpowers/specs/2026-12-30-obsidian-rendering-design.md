@@ -32,8 +32,10 @@ render as blockquotes with a literal `[!type]` in the text.
 
 ## Masthead
 
-- Frontmatter counts only when the first line is `---` and a later line is `---`.
-  An optional BOM and CRLF line endings are accepted. Anything else renders as today.
+- Frontmatter counts only when the first line is `---`, a later line is `---`, and the
+  first line between them that is not blank or a `#` comment looks like `key:`. An empty
+  block also counts. An optional BOM and CRLF line endings are accepted. Anything else
+  renders as today, so a document that opens with a horizontal rule is left alone.
 - It is removed from the text before `marked.parse`.
 - Parsed with js-yaml 5.6.2 (`js-yaml.umd.min.js`) using `FAILSAFE_SCHEMA`, so values
   display as written: `1.10` stays `1.10`, dates are not reformatted.
@@ -41,6 +43,7 @@ render as blockquotes with a literal `[!type]` in the text.
   - `tags`: pills.
   - Other lists: comma-separated.
   - Nested maps: compact YAML-like text.
+  - Unquoted `[[x]]`, which YAML reads as a nested list: shown as `[[x]]`.
   - `http(s)` values: links.
   - Empty values: shown as an empty row.
 - `title`:
