@@ -13,6 +13,8 @@ public enum HTMLRenderer {
         let hljsJS = loadResource("highlight.min", withExtension: "js", subdirectory: "Resources/vendor") ?? ""
         let hljsLightCSS = loadResource("hljs-github.min", withExtension: "css", subdirectory: "Resources/vendor") ?? ""
         let hljsDarkCSS = loadResource("hljs-github-dark.min", withExtension: "css", subdirectory: "Resources/vendor") ?? ""
+        let jsyamlJS = loadResource("js-yaml.min", withExtension: "js", subdirectory: "Resources/vendor") ?? ""
+        let obsidianJS = loadResource("obsidian", withExtension: "js") ?? ""
         let template = loadResource("template", withExtension: "html") ?? fallbackTemplate()
         return template
             .replacingOccurrences(of: "/* {{VENDOR_CSS}} */", with: vendorCSS)
@@ -22,6 +24,8 @@ public enum HTMLRenderer {
             .replacingOccurrences(of: "/* {{MERMAID_JS}} */", with: mermaidJS)
             .replacingOccurrences(of: "/* {{PURIFY_JS}} */", with: purifyJS)
             .replacingOccurrences(of: "/* {{HLJS_JS}} */", with: hljsJS)
+            .replacingOccurrences(of: "/* {{JSYAML_JS}} */", with: jsyamlJS)
+            .replacingOccurrences(of: "/* {{OBSIDIAN_JS}} */", with: obsidianJS)
             .replacingOccurrences(of: "/* {{HLJS_LIGHT_CSS}} */", with: hljsLightCSS)
             .replacingOccurrences(of: "/* {{HLJS_DARK_CSS}} */", with: hljsDarkCSS)
     }()

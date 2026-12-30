@@ -8,7 +8,7 @@ Native macOS Markdown viewer with Mermaid diagram support. SwiftUI app using WKW
 
 | Command | Description |
 |---------|-------------|
-| `make deps` | Download JS vendor libs (marked, mermaid, DOMPurify, github-markdown-css) |
+| `make deps` | Download JS vendor libs (marked, mermaid, DOMPurify, js-yaml, github-markdown-css) |
 | `make build` | Build release binary (runs `deps` first) |
 | `make test` | Run unit tests (needs Xcode for Swift Testing framework) |
 | `make app` | Create `.app` bundle, signed with `MarkdownViewer Dev` if available |
@@ -37,6 +37,7 @@ Sources/
     ContentView.swift           # SwiftUI view, toolbar, search bar, focused values
     Resources/
       template.html             # HTML + JS: rendering, search, panning, diagram copy
+      obsidian.js               # Frontmatter masthead, callouts, inline syntax (window.MVObsidian)
       style.css                 # GitHub-flavored CSS, dark mode, highlights
       vendor/                   # Downloaded at build time, gitignored
   MarkdownViewer/
