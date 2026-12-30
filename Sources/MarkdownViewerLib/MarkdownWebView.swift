@@ -62,7 +62,9 @@ struct MarkdownWebView: NSViewRepresentable {
         coord.applyAppearance(appearanceMode, to: webView)
         coord.observeWindow(of: webView)
         coord.load(
-            html: injectTheme(overrideHTML ?? HTMLRenderer.render(markdown: markdown)),
+            html: Self.injectTheme(
+                into: overrideHTML ?? HTMLRenderer.render(markdown: markdown),
+                mermaidJSON: mermaidThemeJSON, css: themeCSS),
             baseURL: fileURL?.deletingLastPathComponent(),
             scope: scope,
             in: webView
@@ -103,7 +105,9 @@ struct MarkdownWebView: NSViewRepresentable {
             coord.lastThemeVersion = themeVersion
             coord.lastSearchText = nil
             coord.load(
-                html: injectTheme(overrideHTML ?? HTMLRenderer.render(markdown: markdown)),
+                html: Self.injectTheme(
+                into: overrideHTML ?? HTMLRenderer.render(markdown: markdown),
+                mermaidJSON: mermaidThemeJSON, css: themeCSS),
                 baseURL: baseURL,
                 scope: scope,
                 in: webView
@@ -168,19 +172,22 @@ struct MarkdownWebView: NSViewRepresentable {
         }
     }
 
-    private func injectTheme(_ html: String) -> String {
+    static func injectTheme(into html: String, mermaidJSON: String, css: String) -> String {
         var result = html
-        if !mermaidThemeJSON.isEmpty {
+        if !mermaidJSON.isEmpty {
             result = result.replacingOccurrences(
                 of: "var _mermaidCustomInit = null;",
-                with: "var _mermaidCustomInit = \(mermaidThemeJSON);"
+                with: "var _mermaidCustomInit = \(mermaidJSON);"
             )
         }
-        if !themeCSS.isEmpty {
-            result = result.replacingOccurrences(
-                of: "<style id=\"theme-css\"></style>",
-                with: "<style id=\"theme-css\">\(themeCSS)</style>"
-            )
+        if !css.isEmpty {
+            let style = "<style id=\"theme-css\">\(css)</style>"
+            if result.contains("<style id=\"theme-css\"></style>") {
+                result = result.replacingOccurrences(of: "<style id=\"theme-css\"></style>", with: style)
+            } else if let head = result.range(of: "</head>") {
+                // The source and diff views are pages of their own.
+                result.insert(contentsOf: style, at: head.lowerBound)
+            }
         }
         return result
     }

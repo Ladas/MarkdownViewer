@@ -51,15 +51,37 @@ public struct TOCEntry: Identifiable {
         var entries = [TOCEntry]()
         var index = 0
         var inCodeBlock = false
+        var codeBlockIsQuoted = false
+        var commentEnd = -1
 
-        for line in markdown.components(separatedBy: "\n") {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
+        let lines = bodyLines(of: markdown)
+        for (lineNumber, line) in lines.enumerated() where lineNumber > commentEnd {
+            // Headings inside quotes and callouts are headings in the page too,
+            // and entries are matched to the page by position.
+            let quoteMarker = line.range(of: "^(\\s{0,3}>)+", options: .regularExpression)
+            if inCodeBlock && codeBlockIsQuoted && quoteMarker == nil { inCodeBlock = false }
+            let ignoresMarker = inCodeBlock && !codeBlockIsQuoted
+            let content = ignoresMarker ? line : String(line[(quoteMarker?.upperBound ?? line.startIndex)...])
+            let trimmed = content.trimmingCharacters(in: .whitespaces)
 
             if trimmed.hasPrefix("```") {
                 inCodeBlock = !inCodeBlock
+                codeBlockIsQuoted = quoteMarker != nil
                 continue
             }
             if inCodeBlock { continue }
+
+            // Skip %% comments %%; keep in step with blockCommentLength in obsidian.js.
+            if let open = content.range(of: "^ {0,3}%%", options: .regularExpression) {
+                if !content[open.upperBound...].contains("%%") {
+                    let following = lines[(lineNumber + 1)...]
+                    let reachable = quoteMarker == nil ? following : following.prefix {
+                        $0.range(of: "^\\s{0,3}>", options: .regularExpression) != nil
+                    }
+                    commentEnd = reachable.firstIndex { $0.contains("%%") } ?? commentEnd
+                }
+                continue
+            }
 
             if let match = trimmed.range(of: "^#{1,6}\\s+", options: .regularExpression) {
                 let level = trimmed[match].filter { $0 == "#" }.count
@@ -73,6 +95,44 @@ public struct TOCEntry: Identifiable {
             }
         }
         return entries
+    }
+
+    /// Lines of the document without its YAML frontmatter, whose `#` comments
+    /// would otherwise be listed as headings.
+    static func bodyLines(of markdown: String) -> [String] {
+        let text = markdown.hasPrefix("\u{FEFF}") ? String(markdown.dropFirst()) : markdown
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+
+        func isFence(_ line: String) -> Bool {
+            line.range(of: "^---[ \\t]*$", options: .regularExpression) != nil
+        }
+        guard isFence(lines[0]), let end = lines.dropFirst().firstIndex(where: isFence) else { return lines }
+
+        guard isFrontmatter(Array(lines[1..<end])) else { return lines }
+        return Array(lines[(end + 1)...])
+    }
+
+    /// Tells frontmatter from Markdown between two horizontal rules. Keep in
+    /// step with `isFrontmatter` in obsidian.js, which explains the rule.
+    private static func isFrontmatter(_ lines: [String]) -> Bool {
+        func matches(_ line: String, _ pattern: String) -> Bool {
+            line.range(of: pattern, options: .regularExpression) != nil
+        }
+        func isBlank(_ line: String) -> Bool { !matches(line, "\\S") }
+
+        var seenKey = false
+        var seenComment = false
+        for (i, line) in lines.enumerated() where !isBlank(line) {
+            if matches(line, "^\\s*#") {
+                if line.hasPrefix("#") && i + 1 < lines.count && isBlank(lines[i + 1]) { return false }
+                seenComment = true
+            } else if matches(line, "^[^\\s:][^:]*:(\\s|$)") {
+                seenKey = true
+            } else if !seenKey || !matches(line, "^(\\s|-(\\s|$)|[\\]}])") {
+                return false
+            }
+        }
+        return seenKey || !seenComment
     }
 }
 
@@ -576,10 +636,7 @@ public struct ContentView: View {
     private var actionBar: some View {
         HStack(spacing: 4) {
             // Left: navigation
-            actionButton("Contents", icon: "list.bullet.indent", active: showTOC) {
-                showTOC.toggle()
-            }
-            .help("Toggle table of contents sidebar (Ctrl+Cmd+T)")
+            ContentsToggle(showContents: $showTOC)
             if isGitRepo {
                 actionButton("Diff", icon: "arrow.left.arrow.right", active: showDiff) {
                     toggleDiff()
@@ -590,14 +647,7 @@ public struct ContentView: View {
                 openNoteEditor()
             }
             .help("Add a review note — saved as ```review block in the file (Cmd+Shift+N)")
-            actionButton("Chat", icon: "ellipsis.message", active: showChat) {
-                showChat.toggle()
-            }
-            .help("Claude Chat (Cmd+Shift+K)")
-            actionButton(commentsButtonLabel, icon: "list.bullet.clipboard", active: showComments) {
-                showComments.toggle()
-            }
-            .help("Show/hide review comments panel with active and resolved notes")
+            PanelToggles(showChat: $showChat, showComments: $showComments, commentsLabel: commentsButtonLabel)
 
             Spacer()
 
@@ -649,7 +699,7 @@ public struct ContentView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .help("Mermaid diagram theme: \(mermaidTheme.name)")
+            .help("Page and diagram theme: \(mermaidTheme.name)")
             Button(action: cycleAppearance) {
                 Image(systemName: appearanceIcon)
                     .font(.system(size: 11))

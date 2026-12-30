@@ -245,3 +245,174 @@ html.light-override ::-webkit-scrollbar-thumb {
 html.dark-override ::-webkit-scrollbar-thumb {
     background: #484f58;
 }
+
+/* Obsidian: frontmatter masthead */
+.markdown-body .mv-title {
+    font-size: 2em;
+    font-weight: 600;
+    line-height: 1.25;
+    margin: 0 0 16px;
+}
+
+.markdown-body table.mv-masthead {
+    display: table;
+    width: 100%;
+    margin: 0 0 24px;
+    padding: 0 0 12px;
+    border-collapse: separate;
+    border-bottom: 1px solid #d0d7de;
+    font-size: 0.85em;
+    color: #656d76;
+}
+
+.markdown-body table.mv-masthead tr,
+.markdown-body table.mv-masthead tr:nth-child(2n) {
+    background: transparent;
+    border: none;
+}
+
+.markdown-body table.mv-masthead td {
+    background: transparent;
+    border: none;
+    padding: 2px 16px 2px 0;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+/* Themes stripe every table with !important, so outrank them. */
+.markdown-body table.mv-masthead tr[data-key] td {
+    background-color: transparent !important;
+}
+
+.markdown-body table.mv-masthead .mv-key {
+    width: 1%;
+    max-width: 16em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.8;
+}
+
+.markdown-body .mv-tag {
+    display: inline-block;
+    margin: 0 6px 2px 0;
+    padding: 0 8px;
+    border-radius: 10px;
+    background: rgba(9, 105, 218, 0.1);
+    color: #0969da;
+}
+
+@media (prefers-color-scheme: dark) {
+    .markdown-body table.mv-masthead {
+        border-bottom-color: #30363d;
+        color: #8d96a0;
+    }
+    .markdown-body .mv-tag {
+        background: rgba(68, 147, 248, 0.15);
+        color: #4493f8;
+    }
+}
+
+/* Obsidian: highlights, custom tasks and footnotes. */
+.markdown-body mark:not(.search-highlight) {
+    padding: 0 2px;
+    border-radius: 3px;
+    background: #fff8c5;
+    color: inherit;
+}
+
+.markdown-body .mv-task {
+    display: inline-block;
+    box-sizing: border-box;
+    width: 1.15em;
+    height: 1.15em;
+    border: 1px solid #818b98;
+    border-radius: 3px;
+    font-size: 0.8em;
+    font-weight: 600;
+    line-height: 1;
+    text-align: center;
+    vertical-align: 0.05em;
+}
+
+.markdown-body .mv-footnotes {
+    margin-top: 32px;
+    padding-top: 16px;
+    border-top: 1px solid #d1d9e0;
+    font-size: 0.875em;
+}
+
+@media (prefers-color-scheme: dark) {
+    .markdown-body mark:not(.search-highlight) { background: rgba(187, 128, 9, 0.4); }
+    .markdown-body .mv-footnotes { border-top-color: #30363d; }
+}
+
+/* Obsidian: callouts. Unlisted types (note, info, todo) use the default colour. */
+.callout { --callout-color: 9, 105, 218; }
+.callout[data-callout="abstract"],
+.callout[data-callout="tip"] { --callout-color: 0, 128, 140; }
+.callout[data-callout="success"] { --callout-color: 26, 127, 55; }
+.callout[data-callout="question"] { --callout-color: 154, 103, 0; }
+.callout[data-callout="warning"] { --callout-color: 188, 76, 0; }
+.callout[data-callout="failure"],
+.callout[data-callout="danger"],
+.callout[data-callout="bug"] { --callout-color: 207, 34, 46; }
+.callout[data-callout="example"] { --callout-color: 130, 80, 223; }
+.callout[data-callout="quote"] { --callout-color: 101, 109, 118; }
+
+@media (prefers-color-scheme: dark) {
+    .callout { --callout-color: 68, 147, 248; }
+    .callout[data-callout="abstract"],
+    .callout[data-callout="tip"] { --callout-color: 57, 197, 207; }
+    .callout[data-callout="success"] { --callout-color: 63, 185, 80; }
+    .callout[data-callout="question"] { --callout-color: 210, 153, 34; }
+    .callout[data-callout="warning"] { --callout-color: 240, 136, 62; }
+    .callout[data-callout="failure"],
+    .callout[data-callout="danger"],
+    .callout[data-callout="bug"] { --callout-color: 248, 81, 73; }
+    .callout[data-callout="example"] { --callout-color: 163, 113, 247; }
+    .callout[data-callout="quote"] { --callout-color: 141, 150, 160; }
+}
+
+.markdown-body .callout {
+    margin: 0 0 16px;
+    padding: 12px 16px;
+    border-left: 4px solid rgb(var(--callout-color));
+    border-radius: 6px;
+    background: rgba(var(--callout-color), 0.08);
+}
+
+.markdown-body .callout-title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    color: rgb(var(--callout-color));
+    font-weight: 600;
+}
+
+.markdown-body .callout-icon {
+    flex: none;
+    width: 1.1em;
+    text-align: center;
+}
+
+.markdown-body .callout-content { margin-top: 8px; }
+.markdown-body .callout-content > :last-child { margin-bottom: 0; }
+
+.markdown-body summary.callout-title {
+    cursor: pointer;
+    list-style: none;
+}
+.markdown-body summary.callout-title::-webkit-details-marker { display: none; }
+.markdown-body summary.callout-title::after {
+    content: "";
+    flex: none;
+    align-self: center;
+    width: 6px;
+    height: 6px;
+    margin-left: auto;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg);
+}
+.markdown-body details.callout[open] > summary.callout-title::after { transform: rotate(45deg); }
