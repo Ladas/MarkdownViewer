@@ -168,3 +168,110 @@ struct TOCFrontmatterTests {
         #expect(headings == TOCEntry.parse(from: withComment).map(\.title))
     }
 }
+
+@MainActor
+@Suite("Obsidian - Callouts")
+struct CalloutTests {
+    @Test func basicCallout() async throws {
+        let page = try await RenderedPage("> [!warning] Careful\n> body **bold**\n")
+        let title = try await page.text(".callout[data-callout=warning] > .callout-title .callout-title-text")
+        let body = try await page.text(".callout-content")
+        let bold = try await page.count(".callout-content strong")
+        let quotes = try await page.count("blockquote")
+        #expect(title == "Careful")
+        #expect(body == "body bold")
+        #expect(bold == 1)
+        #expect(quotes == 0)
+    }
+
+    @Test func aliasesAndCase() async throws {
+        let types = [
+            "note": "note", "abstract": "abstract", "summary": "abstract", "tldr": "abstract",
+            "info": "info", "todo": "todo", "tip": "tip", "hint": "tip", "important": "tip",
+            "success": "success", "check": "success", "done": "success",
+            "question": "question", "help": "question", "faq": "question",
+            "warning": "warning", "caution": "warning", "attention": "warning",
+            "failure": "failure", "fail": "failure", "missing": "failure",
+            "danger": "danger", "error": "danger", "bug": "bug", "example": "example",
+            "quote": "quote", "cite": "quote", "WARNING": "warning"
+        ].sorted { $0.key < $1.key }
+        let page = try await RenderedPage(types.map { "> [!\($0.key)]\n> x\n" }.joined(separator: "\n"))
+        let rendered = try await page.eval("""
+            Array.from(document.querySelectorAll('.callout')).map(function(c) { return c.dataset.callout; })
+            """) as? [String]
+        #expect(rendered == types.map(\.value))
+    }
+
+    @Test func defaultAndUnknownTitle() async throws {
+        let page = try await RenderedPage("> [!fixme]\n> x\n")
+        let title = try await page.text(".callout[data-callout=note] .callout-title-text")
+        #expect(title == "Fixme")
+    }
+
+    @Test func titleInlineMarkdown() async throws {
+        let page = try await RenderedPage("> [!tip] Use **this**\n")
+        let title = try await page.text(".callout-title-text")
+        let bold = try await page.text(".callout-title-text strong")
+        let bodies = try await page.count(".callout-content")
+        #expect(title == "Use this")
+        #expect(bold == "this")
+        #expect(bodies == 0)
+    }
+
+    @Test func folding() async throws {
+        let page = try await RenderedPage("> [!faq]- A\n> x\n\ntext\n\n> [!faq]+ B\n> y\n\ntext\n\n> [!faq] C\n> z\n")
+        let states = try await page.eval("""
+            Array.from(document.querySelectorAll('.callout')).map(function(c) {
+                return c.tagName + ':' + !!c.open + ':' + c.firstElementChild.tagName;
+            })
+            """) as? [String]
+        #expect(states == ["DETAILS:false:SUMMARY", "DETAILS:true:SUMMARY", "DIV:false:DIV"])
+    }
+
+    @Test func nested() async throws {
+        let page = try await RenderedPage("> [!question] A\n> > [!todo] B\n> > inner\n")
+        let outer = try await page.text(".callout[data-callout=question] > .callout-title")
+        let inner = try await page.text(".callout .callout-content .callout[data-callout=todo] .callout-content")
+        #expect(outer == "A")
+        #expect(inner == "inner")
+    }
+
+    @Test func blockContentKept() async throws {
+        let page = try await RenderedPage("> [!note] T\n> - a\n> - b\n>\n> ```swift\n> let x = 1\n> ```\n")
+        let items = try await page.texts(".callout-content li")
+        let code = try await page.text(".callout-content pre")
+        #expect(items == ["a", "b"])
+        #expect(code == "let x = 1")
+    }
+
+    @Test func ordinaryQuotesAndCodeUntouched() async throws {
+        let page = try await RenderedPage("> plain\n\n```\n> [!note]\n```\n\n> see [!note] here\n")
+        let quotes = try await page.count("blockquote")
+        let callouts = try await page.count(".callout")
+        #expect(quotes == 2)
+        #expect(callouts == 0)
+    }
+
+    @Test func diagramsGetCopyButtons() async throws {
+        let page = try await RenderedPage("```mermaid\ngraph TD; A-->B\n```\n")
+        try await page.wait(for: "!!document.querySelector('.mermaid-container .mermaid-copy-btn')")
+    }
+
+    @Test func mermaidInFoldedCallout() async throws {
+        let page = try await RenderedPage("> [!note]- D\n> ```mermaid\n> graph TD; A-->B\n> ```\n")
+        try await page.wait(for: """
+            !!document.querySelector('.callout svg') && !document.querySelector('details.callout').open
+            """)
+        let size = try await page.eval("""
+            (function() {
+                document.querySelector('details.callout').open = true;
+                var svg = document.querySelector('.callout svg').getBoundingClientRect();
+                var label = document.querySelector('.callout svg .nodeLabel').getBoundingClientRect();
+                return [svg.width, svg.height, label.width];
+            })()
+            """) as? [Double] ?? []
+        #expect(size.count == 3)
+        #expect(size.allSatisfy { $0 > 5 })
+        #expect(size.prefix(2).allSatisfy { $0 > 20 })
+    }
+}

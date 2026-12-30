@@ -67,6 +67,9 @@
                     });
                 }
 
+                if (window.MVObsidian) {
+                    MVObsidian.renderCallouts(document.getElementById('content'));
+                }
                 if (frontmatter) {
                     MVObsidian.renderMasthead(frontmatter.yaml, document.getElementById('content'));
                 }
@@ -166,8 +169,26 @@
             }
             mermaid.initialize(config);
             mermaid.run()
-                .then(addDiagramCopyButtons)
-                .catch(function(e) { console.error('Mermaid error:', e); });
+                .then(function() {
+                    // addDiagramCopyButtons is defined in a later script, and
+                    // Mermaid can finish before that script has been parsed.
+                    if (document.readyState === 'loading') {
+                        document.addEventListener('DOMContentLoaded', function() { addDiagramCopyButtons(); });
+                    } else {
+                        addDiagramCopyButtons();
+                    }
+                })
+                .catch(function(e) { console.error('Mermaid error:', e); })
+                .then(closeFoldedCallouts);
+        }
+
+        // Mermaid cannot measure hidden text, so with diagrams on the page
+        // folded callouts are closed only once it has finished.
+        function closeFoldedCallouts() {
+            if (window.MVObsidian) MVObsidian.closeFolded(document.getElementById('content'));
+        }
+        if (typeof mermaid === 'undefined' || !document.querySelector('pre.mermaid')) {
+            closeFoldedCallouts();
         }
     })();
     </script>

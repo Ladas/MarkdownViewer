@@ -1,8 +1,27 @@
-// Obsidian-flavoured rendering: YAML frontmatter shown as a masthead.
-// User text only ever reaches the DOM through textContent.
+// Obsidian-flavoured rendering: YAML frontmatter shown as a masthead, and
+// callouts built from blockquotes that start with [!type]. User text only
+// reaches the DOM through textContent or by moving already sanitized nodes.
 window.MVObsidian = (function() {
     var MAX_VALUE_LENGTH = 2000;
     var MAX_DEPTH = 5;
+
+    // Canonical callout type -> Font Awesome icon and aliases.
+    // https://help.obsidian.md/callouts
+    var CALLOUTS = {
+        note: { icon: 'fa-pencil', aliases: [] },
+        abstract: { icon: 'fa-clipboard-list', aliases: ['summary', 'tldr'] },
+        info: { icon: 'fa-circle-info', aliases: [] },
+        todo: { icon: 'fa-circle-check', aliases: [] },
+        tip: { icon: 'fa-fire', aliases: ['hint', 'important'] },
+        success: { icon: 'fa-check', aliases: ['check', 'done'] },
+        question: { icon: 'fa-circle-question', aliases: ['help', 'faq'] },
+        warning: { icon: 'fa-triangle-exclamation', aliases: ['caution', 'attention'] },
+        failure: { icon: 'fa-xmark', aliases: ['fail', 'missing'] },
+        danger: { icon: 'fa-bolt', aliases: ['error'] },
+        bug: { icon: 'fa-bug', aliases: [] },
+        example: { icon: 'fa-list', aliases: [] },
+        quote: { icon: 'fa-quote-left', aliases: ['cite'] }
+    };
 
     // Returns {yaml, body} when the text starts with frontmatter, else null.
     // The first meaningful line must look like "key:", so a document that
@@ -119,8 +138,83 @@ window.MVObsidian = (function() {
         if (title !== '' && !heading) contentEl.prepend(element('div', 'mv-title', title));
     }
 
+    // Unknown types fall back to "note", as in Obsidian.
+    function canonicalType(name) {
+        return Object.keys(CALLOUTS).filter(function(type) {
+            return type === name || CALLOUTS[type].aliases.indexOf(name) !== -1;
+        })[0] || 'note';
+    }
+
+    // Moves the nodes on the paragraph's first line into titleEl.
+    function moveFirstLine(paragraph, titleEl) {
+        while (paragraph.firstChild) {
+            var node = paragraph.firstChild;
+            if (node.nodeName === 'BR') {
+                node.remove();
+                return;
+            }
+            var newline = node.nodeType === Node.TEXT_NODE ? node.data.indexOf('\n') : -1;
+            if (newline !== -1) {
+                titleEl.appendChild(document.createTextNode(node.data.slice(0, newline)));
+                node.data = node.data.slice(newline + 1);
+                return;
+            }
+            titleEl.appendChild(node);
+        }
+    }
+
+    function renderCallout(quote) {
+        var paragraph = quote.firstElementChild;
+        var first = paragraph && paragraph.nodeName === 'P' ? paragraph.firstChild : null;
+        if (!first || first.nodeType !== Node.TEXT_NODE) return;
+        var match = /^\[!([^\]\n]+)\]([+-]?)[ \t]*/.exec(first.data);
+        if (!match) return;
+
+        // Obsidian allows metadata after a pipe: [!note|wide].
+        var name = match[1].split('|')[0].trim().toLowerCase();
+        var type = canonicalType(name);
+        var foldable = match[2] !== '';
+        first.data = first.data.slice(match[0].length);
+
+        var callout = element(foldable ? 'details' : 'div', 'callout');
+        callout.setAttribute('data-callout', type);
+        if (foldable) callout.open = true;
+        if (match[2] === '-') callout.setAttribute('data-start-closed', '');
+
+        var title = callout.appendChild(element(foldable ? 'summary' : 'div', 'callout-title'));
+        var icon = title.appendChild(element('i', 'callout-icon fa-solid ' + CALLOUTS[type].icon));
+        icon.setAttribute('aria-hidden', 'true');
+        var titleText = title.appendChild(element('span', 'callout-title-text'));
+        moveFirstLine(paragraph, titleText);
+        if (titleText.textContent.trim() === '' && !titleText.querySelector('img')) {
+            titleText.textContent = name.charAt(0).toUpperCase() + name.slice(1);
+        }
+        if (!paragraph.hasChildNodes()) paragraph.remove();
+
+        if (quote.children.length > 0) {
+            var content = callout.appendChild(element('div', 'callout-content'));
+            while (quote.firstChild) content.appendChild(quote.firstChild);
+        }
+        quote.replaceWith(callout);
+    }
+
+    // Foldable callouts all start open so Mermaid can measure its labels;
+    // closeFolded() then closes the ones marked with "-".
+    function renderCallouts(contentEl) {
+        // Reverse document order handles nested callouts before their parents.
+        Array.from(contentEl.querySelectorAll('blockquote')).reverse().forEach(renderCallout);
+    }
+
+    function closeFolded(contentEl) {
+        contentEl.querySelectorAll('details[data-start-closed]').forEach(function(callout) {
+            callout.open = false;
+        });
+    }
+
     return {
         splitFrontmatter: splitFrontmatter,
-        renderMasthead: renderMasthead
+        renderMasthead: renderMasthead,
+        renderCallouts: renderCallouts,
+        closeFolded: closeFolded
     };
 })();
