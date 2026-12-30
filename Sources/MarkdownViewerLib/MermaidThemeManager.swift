@@ -19,6 +19,9 @@ public enum MermaidThemeManager {
         MermaidTheme(id: "auto", name: "Auto (System)", initJSON: "", css: "", supportedAppearances: all3),
         MermaidTheme(id: "default", name: "Default (Light)", initJSON: "{\"theme\":\"default\"}", css: "", supportedAppearances: ["light"]),
         MermaidTheme(id: "dark", name: "Dark", initJSON: "{\"theme\":\"dark\"}", css: "", supportedAppearances: ["dark"]),
+        DarkPalette.codely.theme(id: "codely", name: "Codely (Navy)"),
+        DarkPalette.graphite.theme(id: "graphite", name: "Graphite"),
+        DarkPalette.solarizedDeep.theme(id: "solarized-deep", name: "Solarized Deep"),
         MermaidTheme(id: "forest", name: "Forest", initJSON: "{\"theme\":\"forest\"}", css: "", supportedAppearances: ["light", "dark"]),
         MermaidTheme(id: "neutral", name: "Neutral", initJSON: "{\"theme\":\"neutral\"}", css: "", supportedAppearances: ["light", "dark"]),
     ]

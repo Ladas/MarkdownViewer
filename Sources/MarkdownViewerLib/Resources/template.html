@@ -917,7 +917,7 @@
         if (mode === 'light') {
             styles += '\nbody { background: #ffffff !important; color: #1f2328 !important; }\n';
         } else if (mode === 'dark') {
-            styles += '\nbody { background: #0d1117 !important; color: #e6edf3 !important; }\n';
+            styles += '\nbody { background: var(--mv-page-background, #0d1117) !important; color: var(--mv-page-text, #e6edf3) !important; }\n';
         }
 
         var colorScheme = mode === 'dark' ? 'dark' : 'light';

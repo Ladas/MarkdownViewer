@@ -26,6 +26,7 @@ As AI-assisted development tools like Claude Code become the primary way to writ
 - **Git diff view** (Cmd+D) to compare against HEAD or remote refs
 - **File watcher** automatically reloads when the file changes externally
 - **Light/Dark/System appearance** toggle (View > Appearance)
+- **Dark themes** — Codely (navy), Graphite and Solarized Deep, for pages and diagrams (palette button)
 - **Search** (Cmd+F) with match highlighting and navigation
 - **Zoom** (Cmd+/-, trackpad pinch, click-drag pan when zoomed)
 - **Claude Chat panel** (Cmd+Shift+K) — integrated chat with Claude CLI, per-file sessions with `--resume`, streaming responses rendered as markdown

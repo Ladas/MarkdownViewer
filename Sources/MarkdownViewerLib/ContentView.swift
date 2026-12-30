@@ -699,7 +699,7 @@ public struct ContentView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .help("Mermaid diagram theme: \(mermaidTheme.name)")
+            .help("Page and diagram theme: \(mermaidTheme.name)")
             Button(action: cycleAppearance) {
                 Image(systemName: appearanceIcon)
                     .font(.system(size: 11))

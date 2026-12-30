@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import WebKit
 @testable import MarkdownViewerLib
 
@@ -10,13 +10,24 @@ final class RenderedPage {
 
     let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 900, height: 700))
 
-    init(_ markdown: String) async throws {
-        webView.loadHTMLString(HTMLRenderer.render(markdown: markdown), baseURL: nil)
+    convenience init(_ markdown: String) async throws {
+        try await self.init(html: HTMLRenderer.render(markdown: markdown))
         try await wait(for: """
-            document.readyState === 'complete' && !!document.getElementById('content') &&
+            !!document.getElementById('content') &&
             (document.getElementById('content').children.length > 0 ||
              document.body.hasAttribute('data-mv-empty'))
             """)
+    }
+
+    /// Loads a complete page in dark mode, as the dark-only themes do.
+    static func dark(html: String) async throws -> RenderedPage {
+        try await RenderedPage(html: html, appearance: NSAppearance(named: .darkAqua))
+    }
+
+    private init(html: String, appearance: NSAppearance? = nil) async throws {
+        if let appearance { webView.appearance = appearance }
+        webView.loadHTMLString(html, baseURL: nil)
+        try await wait(for: "document.readyState === 'complete' && document.body.childNodes.length > 0")
     }
 
     /// Evaluates a JavaScript expression, awaiting it if it is a promise.
