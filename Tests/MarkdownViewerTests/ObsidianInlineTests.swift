@@ -154,16 +154,23 @@ struct ObsidianInlineTests {
         #expect(try await page.count(".mv-footnotes") == 0)
     }
 
+    // Measured against marked alone: in the WebKit of macOS 15 marked itself
+    // needs seconds for thousands of paragraphs.
     @Test(arguments: ["a ==b %%c [^d ^[e\\n\\n", "==a ", "==a `b` ", "a %%b ", "[^a ", "^[a ", "%%a\\n\\n", "[^a]: b\\n"])
     func repeatedMarkersParseQuickly(unit: String) async throws {
         let page = try await RenderedPage("x\n")
-        let milliseconds = try await page.eval("""
+        let times = try await page.eval("""
             (function() {
-                var text = '\(unit)'.repeat(5001), start = performance.now();
-                MVObsidian.toHTML(text);
-                return performance.now() - start;
+                var text = '\(unit)'.repeat(5001), plain = new marked.Marked();
+                function time(parse) {
+                    var start = performance.now();
+                    parse(text);
+                    return performance.now() - start;
+                }
+                return [time(function(t) { plain.parse(t); }), time(MVObsidian.toHTML)];
             })()
-            """) as? Double ?? .infinity
-        #expect(milliseconds < 3000)
+            """) as? [Double] ?? []
+        try #require(times.count == 2)
+        #expect(times[1] < 3000 + 2 * times[0], "marked alone took \(times[0]) ms")
     }
 }
