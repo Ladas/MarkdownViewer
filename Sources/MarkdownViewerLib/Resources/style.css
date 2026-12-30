@@ -279,8 +279,16 @@ html.dark-override ::-webkit-scrollbar-thumb {
     overflow-wrap: anywhere;
 }
 
+/* Themes stripe every table with !important, so outrank them. */
+.markdown-body table.mv-masthead tr[data-key] td {
+    background-color: transparent !important;
+}
+
 .markdown-body table.mv-masthead .mv-key {
     width: 1%;
+    max-width: 16em;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
     opacity: 0.8;
 }

@@ -1182,7 +1182,10 @@
         var content = document.getElementById('content');
         var walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
         var textNodes = [];
-        while (walker.nextNode()) textNodes.push(walker.currentNode);
+        while (walker.nextNode()) {
+            // Diagram and review buttons are controls, not document text
+            if (!walker.currentNode.parentElement.closest('button')) textNodes.push(walker.currentNode);
+        }
 
         var lowerQuery = query.toLowerCase();
 

@@ -405,3 +405,90 @@ struct ObsidianExportTests {
         #expect(!images[0].hasPrefix("0x"))
     }
 }
+
+@MainActor
+@Suite("Obsidian - Review regressions")
+struct ObsidianRegressionTests {
+    /// Contents entries must match the headings in the page, by position.
+    @Test(arguments: [
+        // Opens with a horizontal rule; the prose merely contains "Word:".
+        "---\n# My Title\n\nSummary: this is prose\n\n---\n\n# B\n",
+        "---\n\nNote: this is prose.\n\nMore **prose** here.\n\n## Sub\n\n---\nend\n",
+        "---\nSummary: prose\n\n## Sub\n\n---\nend\n"
+    ])
+    func proseAfterRuleIsNotFrontmatter(markdown: String) async throws {
+        let page = try await RenderedPage(markdown)
+        let masthead = try await page.count(":is(.mv-masthead, .mv-frontmatter-raw)")
+        let headings = try await page.texts(":is(h1, h2, h3)")
+        #expect(masthead == 0)
+        #expect(!headings.isEmpty)
+        #expect(headings == TOCEntry.parse(from: markdown).map(\.title))
+    }
+
+    @Test func realFrontmatterShapesStillRecognised() async throws {
+        let page = try await RenderedPage("""
+            ---
+              # indented comment
+            type: x
+            # comment
+            list:
+            - a
+            - b
+            flow: [
+              c
+              ]
+            text: |
+              Free prose here.
+
+              # not a heading
+            last: y
+            ---
+
+            # A
+            """)
+        let keys = try await page.texts(".mv-key")
+        let headings = try await page.texts(":is(h1, h2)")
+        #expect(keys == ["type", "list", "flow", "text", "last"])
+        #expect(headings == ["A"])
+    }
+
+    @Test func contentsMatchHeadingsInsideQuotes() async throws {
+        let markdown = "# A\n\n> [!note]- N\n> ## Inside\n>\n> ```\n> # code\n\n> > ### Deep\n\n```\n> # code\n```\n\n# B\n"
+        let page = try await RenderedPage(markdown)
+        let headings = try await page.texts(":is(h1, h2, h3)")
+        #expect(headings == ["A", "Inside", "Deep", "B"])
+        #expect(TOCEntry.parse(from: markdown).map(\.title) == headings)
+    }
+
+    @Test func manyLongTagsAreCapped() async throws {
+        let long = String(repeating: "t", count: 1900)
+        let aliases = Array(repeating: "*a", count: 2000).joined(separator: ",")
+        let page = try await RenderedPage("---\na: &a \(long)\ntags: [\(aliases)]\n---\n\n# A\n")
+        let length = try await page.text(".mv-masthead")?.count ?? 0
+        #expect(length > 1900)
+        #expect(length < 110_000)
+    }
+
+    @Test func longKeyDoesNotWidenPage() async throws {
+        let key = String(repeating: "k", count: 900)
+        let page = try await RenderedPage("---\n\(key): value\n---\n\n# A\n")
+        let width = try await page.eval("document.documentElement.scrollWidth") as? Int ?? 0
+        let valueWidth = try await page.eval("document.querySelector('.mv-value').offsetWidth") as? Int ?? 0
+        #expect(width <= 900)
+        #expect(valueWidth > 200)
+    }
+
+    @Test func searchIgnoresDiagramButtons() async throws {
+        let page = try await RenderedPage("```mermaid\ngraph TD; A-->B\n```\n\nplain copy\n")
+        try await page.wait(for: "!!document.querySelector('.mermaid-copy-btn')")
+        let result = try await page.eval("performSearch('copy').total") as? Int
+        #expect(result == 1)
+    }
+
+    @Test func themeStripesSkipMasthead() async throws {
+        let page = try await RenderedPage("---\na: 1\nb: 2\n---\n\n# A\n")
+        _ = try await page.eval("setThemeCSS('.markdown-body table tr:nth-child(2n) td { background-color: red !important; }')")
+        let color = try await page.eval("getComputedStyle(document.querySelectorAll('.mv-value')[1]).backgroundColor") as? String
+        #expect(color == "rgba(0, 0, 0, 0)")
+    }
+}

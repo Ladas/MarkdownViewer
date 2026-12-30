@@ -3,6 +3,7 @@
 // reaches the DOM through textContent or by moving already sanitized nodes.
 window.MVObsidian = (function() {
     var MAX_VALUE_LENGTH = 2000;
+    var MAX_MASTHEAD_LENGTH = 100000;
     var MAX_DEPTH = 5;
 
     // Canonical callout type -> Font Awesome icon and aliases.
@@ -23,10 +24,29 @@ window.MVObsidian = (function() {
         quote: { icon: 'fa-quote-left', aliases: ['cite'] }
     };
 
+    // Tells frontmatter from Markdown between two horizontal rules, line by
+    // line: every unindented line must be a key, a list item, a closing
+    // bracket or a comment. A "#" line followed by a blank line is taken for
+    // a heading. Keep in step with TOCEntry.isFrontmatter in ContentView.swift.
+    function isFrontmatter(lines) {
+        var seenKey = false;
+        var seenComment = false;
+        for (var i = 0; i < lines.length; i++) {
+            var line = lines[i];
+            if (line.trim() === '') continue;
+            if (/^\s*#/.test(line)) {
+                if (line.charAt(0) === '#' && i + 1 < lines.length && lines[i + 1].trim() === '') return false;
+                seenComment = true;
+            } else if (/^[^\s:][^:]*:(\s|$)/.test(line)) {
+                seenKey = true;
+            } else if (!seenKey || !/^(\s|-(\s|$)|[\]}])/.test(line)) {
+                return false;
+            }
+        }
+        return seenKey || !seenComment;
+    }
+
     // Returns {yaml, body} when the text starts with frontmatter, else null.
-    // The first meaningful line must look like "key:", so a document that
-    // merely opens with a horizontal rule is left alone. Keep this rule in
-    // step with TOCEntry.bodyLines(of:) in ContentView.swift.
     function splitFrontmatter(text) {
         var lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
         var fence = /^---[ \t]*$/;
@@ -39,20 +59,20 @@ window.MVObsidian = (function() {
         if (end === -1) return null;
 
         var inner = lines.slice(1, end);
-        var filled = inner.filter(function(line) { return line.trim() !== ''; });
-        var firstEntry = filled.filter(function(line) { return line.charAt(0) !== '#'; })[0];
-        if (filled.length > 0 && !/^[^\s:][^:]*:(\s|$)/.test(firstEntry || '')) return null;
+        if (!isFrontmatter(inner)) return null;
 
         return { yaml: inner.join('\n'), body: lines.slice(end + 1).join('\n') };
     }
 
     // Formats a parsed YAML value as one line. The length cap applies while
-    // building, because YAML aliases can expand exponentially.
-    function formatValue(value) {
+    // building, because YAML aliases can expand exponentially. What is shown
+    // is also deducted from budget.left, shared by the whole masthead.
+    function formatValue(value, budget) {
+        var limit = Math.max(0, Math.min(MAX_VALUE_LENGTH, budget.left));
         var out = '';
         function add(text) {
-            out += text.slice(0, MAX_VALUE_LENGTH + 1 - out.length);
-            return out.length <= MAX_VALUE_LENGTH;
+            out += text.slice(0, limit + 1 - out.length);
+            return out.length <= limit;
         }
         function walk(node, depth) {
             if (node === null || node === undefined) return true;
@@ -73,7 +93,8 @@ window.MVObsidian = (function() {
             return true;
         }
         walk(value, 0);
-        return out.length > MAX_VALUE_LENGTH ? out.slice(0, MAX_VALUE_LENGTH) + '…' : out;
+        budget.left -= out.length;
+        return out.length > limit ? out.slice(0, limit) + '…' : out;
     }
 
     function element(tag, className, text) {
@@ -83,19 +104,27 @@ window.MVObsidian = (function() {
         return el;
     }
 
-    function tagList(value) {
-        var tags = Array.isArray(value) ? value.map(formatValue) : formatValue(value).split(/[,\s]+/);
-        return tags.filter(function(tag) { return tag !== ''; });
+    function tagList(value, budget) {
+        if (!Array.isArray(value)) {
+            return formatValue(value, budget).split(/[,\s]+/).filter(function(tag) { return tag !== ''; });
+        }
+        var tags = [];
+        for (var i = 0; i < value.length && budget.left > 0; i++) {
+            var tag = formatValue(value[i], budget);
+            if (tag !== '') tags.push(tag);
+        }
+        if (i < value.length) tags.push('…');
+        return tags;
     }
 
-    function fillValue(cell, key, value) {
+    function fillValue(cell, key, value, budget) {
         if (key === 'tags') {
-            tagList(value).forEach(function(tag) {
+            tagList(value, budget).forEach(function(tag) {
                 cell.appendChild(element('span', 'mv-tag', tag));
             });
             return;
         }
-        var text = formatValue(value);
+        var text = formatValue(value, budget);
         if (typeof value === 'string' && /^https?:\/\/\S+$/i.test(value)) {
             var link = element('a', '', text);
             link.href = value;
@@ -123,14 +152,15 @@ window.MVObsidian = (function() {
         var title = typeof data.title === 'string' ? data.title.trim() : '';
         var titleShownElsewhere = title !== '' && (!heading || heading.textContent.trim() === title);
 
+        var budget = { left: MAX_MASTHEAD_LENGTH };
         var table = element('table', 'mv-masthead');
         var body = table.appendChild(document.createElement('tbody'));
         Object.keys(data).forEach(function(key) {
             if (key === 'title' && titleShownElsewhere) return;
             var row = body.appendChild(document.createElement('tr'));
             row.setAttribute('data-key', key);
-            row.appendChild(element('td', 'mv-key', key));
-            fillValue(row.appendChild(element('td', 'mv-value')), key, data[key]);
+            row.appendChild(element('td', 'mv-key', formatValue(key, budget)));
+            fillValue(row.appendChild(element('td', 'mv-value')), key, data[key], budget);
         });
 
         if (body.children.length > 0) contentEl.prepend(table);

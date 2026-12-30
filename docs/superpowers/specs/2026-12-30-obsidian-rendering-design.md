@@ -32,10 +32,13 @@ render as blockquotes with a literal `[!type]` in the text.
 
 ## Masthead
 
-- Frontmatter counts only when the first line is `---`, a later line is `---`, and the
-  first line between them that is not blank or a `#` comment looks like `key:`. An empty
-  block also counts. An optional BOM and CRLF line endings are accepted. Anything else
-  renders as today, so a document that opens with a horizontal rule is left alone.
+- Frontmatter counts only when the first line is `---`, a later line is `---`, and every
+  unindented line between them is `key:`, a `- item`, a closing bracket or a `#` comment,
+  starting with a key. A `#` line followed by a blank line is taken for a heading, not a
+  comment. An empty block also counts. An optional BOM and CRLF line endings are accepted.
+  Anything else renders as today, so a document that opens with a horizontal rule is left
+  alone.
+- Keys, values and tags share a length budget, so hostile YAML cannot stall the page.
 - It is removed from the text before `marked.parse`.
 - Parsed with js-yaml 5.6.2 (`js-yaml.umd.min.js`) using `FAILSAFE_SCHEMA`, so values
   display as written: `1.10` stays `1.10`, dates are not reformatted.
@@ -86,7 +89,8 @@ render as blockquotes with a literal `[!type]` in the text.
 ## Effects on existing features
 
 - **Contents:** `TOCEntry.parse` skips frontmatter, because a YAML comment starting with
-  `#` would otherwise be listed as a heading and shift every later entry.
+  `#` would otherwise be listed as a heading and shift every later entry. Headings inside
+  quotes and callouts are listed, because entries are matched to the page by position.
 - **Search:** going to a match inside a folded callout opens it.
 - **Copy and HTML export:** folded callouts come out expanded. Icons are dropped, since
   the export already strips Font Awesome.

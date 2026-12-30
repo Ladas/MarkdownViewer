@@ -51,12 +51,20 @@ public struct TOCEntry: Identifiable {
         var entries = [TOCEntry]()
         var index = 0
         var inCodeBlock = false
+        var codeBlockIsQuoted = false
 
         for line in bodyLines(of: markdown) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            // Headings inside quotes and callouts are headings in the page too,
+            // and entries are matched to the page by position.
+            let quoteMarker = line.range(of: "^(\\s{0,3}>)+", options: .regularExpression)
+            if inCodeBlock && codeBlockIsQuoted && quoteMarker == nil { inCodeBlock = false }
+            let ignoresMarker = inCodeBlock && !codeBlockIsQuoted
+            let content = ignoresMarker ? line : String(line[(quoteMarker?.upperBound ?? line.startIndex)...])
+            let trimmed = content.trimmingCharacters(in: .whitespaces)
 
             if trimmed.hasPrefix("```") {
                 inCodeBlock = !inCodeBlock
+                codeBlockIsQuoted = quoteMarker != nil
                 continue
             }
             if inCodeBlock { continue }
@@ -76,8 +84,7 @@ public struct TOCEntry: Identifiable {
     }
 
     /// Lines of the document without its YAML frontmatter, whose `#` comments
-    /// would otherwise be listed as headings. Keep this rule in step with
-    /// `splitFrontmatter` in obsidian.js.
+    /// would otherwise be listed as headings.
     static func bodyLines(of markdown: String) -> [String] {
         let text = markdown.hasPrefix("\u{FEFF}") ? String(markdown.dropFirst()) : markdown
         let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
@@ -87,13 +94,31 @@ public struct TOCEntry: Identifiable {
         }
         guard isFence(lines[0]), let end = lines.dropFirst().firstIndex(where: isFence) else { return lines }
 
-        let filled = lines[1..<end].filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        if !filled.isEmpty {
-            guard let firstEntry = filled.first(where: { !$0.hasPrefix("#") }),
-                  firstEntry.range(of: "^[^\\s:][^:]*:(\\s|$)", options: .regularExpression) != nil
-            else { return lines }
-        }
+        guard isFrontmatter(Array(lines[1..<end])) else { return lines }
         return Array(lines[(end + 1)...])
+    }
+
+    /// Tells frontmatter from Markdown between two horizontal rules. Keep in
+    /// step with `isFrontmatter` in obsidian.js, which explains the rule.
+    private static func isFrontmatter(_ lines: [String]) -> Bool {
+        func matches(_ line: String, _ pattern: String) -> Bool {
+            line.range(of: pattern, options: .regularExpression) != nil
+        }
+        func isBlank(_ line: String) -> Bool { !matches(line, "\\S") }
+
+        var seenKey = false
+        var seenComment = false
+        for (i, line) in lines.enumerated() where !isBlank(line) {
+            if matches(line, "^\\s*#") {
+                if line.hasPrefix("#") && i + 1 < lines.count && isBlank(lines[i + 1]) { return false }
+                seenComment = true
+            } else if matches(line, "^[^\\s:][^:]*:(\\s|$)") {
+                seenKey = true
+            } else if !seenKey || !matches(line, "^(\\s|-(\\s|$)|[\\]}])") {
+                return false
+            }
+        }
+        return seenKey || !seenComment
     }
 }
 
