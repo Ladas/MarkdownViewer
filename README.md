@@ -21,6 +21,7 @@ As AI-assisted development tools like Claude Code become the primary way to writ
 - **Mermaid diagrams** rendered inline (flowcharts, sequence diagrams, etc.)
 - **Obsidian masthead** — YAML frontmatter shown as a compact property table, with tags as pills
 - **Obsidian callouts** — `> [!note]` and all other built-in types and aliases, including foldable and nested ones
+- **Obsidian inline syntax** — `==highlights==`, `%%comments%%` (hidden), footnotes, custom tasks such as `- [/]`, `^block-ids`, and image sizes (`![alt|300](url)`)
 - **Table of Contents** sidebar (Ctrl+Cmd+T) with heading navigation
 - **Git diff view** (Cmd+D) to compare against HEAD or remote refs
 - **File watcher** automatically reloads when the file changes externally
@@ -186,7 +187,7 @@ Sources/
     GitHelper.swift             # Git diff operations and diff-to-HTML rendering
     Resources/
       template.html             # HTML template with rendering, search, copy, export JS
-      obsidian.js               # Frontmatter masthead and callouts
+      obsidian.js               # Frontmatter masthead, callouts, inline syntax
       style.css                 # GitHub-flavored CSS with dark mode + appearance overrides
       vendor/                   # Downloaded: marked.js, mermaid.js, DOMPurify, js-yaml, github-markdown.css
   MarkdownViewer/

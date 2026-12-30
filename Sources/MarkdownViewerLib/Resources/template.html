@@ -33,7 +33,8 @@
 
         if (typeof marked !== 'undefined') {
             var frontmatter = window.MVObsidian ? MVObsidian.splitFrontmatter(markdown) : null;
-            var rawHTML = marked.parse(frontmatter ? frontmatter.body : markdown);
+            var body = frontmatter ? frontmatter.body : markdown;
+            var rawHTML = window.MVObsidian ? MVObsidian.toHTML(body) : marked.parse(body);
             if (typeof DOMPurify !== 'undefined') {
                 rawHTML = DOMPurify.sanitize(rawHTML, {
                     FORBID_TAGS: ['foreignObject'],
@@ -68,6 +69,7 @@
                 }
 
                 if (window.MVObsidian) {
+                    MVObsidian.finishInline(document.getElementById('content'));
                     MVObsidian.renderCallouts(document.getElementById('content'));
                 }
                 if (frontmatter) {

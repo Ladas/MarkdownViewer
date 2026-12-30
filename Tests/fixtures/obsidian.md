@@ -87,3 +87,27 @@ Ordinary text, then an ordinary quote.
 |--------|-------|
 | a      | 1     |
 | b      | 2     |
+
+## Inline syntax
+
+A ==highlight with **bold**== and a comment here: %%this text must not be visible%%nothing.
+
+%%
+## This heading must not be visible
+%%
+
+A footnote[^1], a named one[^named] and an inline one^[Written *in place*.].
+
+- [ ] Open task
+- [x] Done task
+- [/] Half-done task
+- [-] Cancelled task
+
+This paragraph has a block ID, and [this link](#^my-block) scrolls to it. ^my-block
+
+![Circle at half size|64](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4Ij48Y2lyY2xlIGN4PSI2NCIgY3k9IjY0IiByPSI2MCIgZmlsbD0iIzA5NjlkYSIvPjwvc3ZnPg==)
+
+[^1]: A note with `code`.
+[^named]: Two paragraphs.
+
+    The second one.

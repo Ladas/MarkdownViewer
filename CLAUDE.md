@@ -37,7 +37,7 @@ Sources/
     ContentView.swift           # SwiftUI view, toolbar, search bar, focused values
     Resources/
       template.html             # HTML + JS: rendering, search, panning, diagram copy
-      obsidian.js               # Frontmatter masthead + callouts (window.MVObsidian)
+      obsidian.js               # Frontmatter masthead, callouts, inline syntax (window.MVObsidian)
       style.css                 # GitHub-flavored CSS, dark mode, highlights
       vendor/                   # Downloaded at build time, gitignored
   MarkdownViewer/

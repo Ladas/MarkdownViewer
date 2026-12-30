@@ -52,8 +52,10 @@ public struct TOCEntry: Identifiable {
         var index = 0
         var inCodeBlock = false
         var codeBlockIsQuoted = false
+        var commentEnd = -1
 
-        for line in bodyLines(of: markdown) {
+        let lines = bodyLines(of: markdown)
+        for (lineNumber, line) in lines.enumerated() where lineNumber > commentEnd {
             // Headings inside quotes and callouts are headings in the page too,
             // and entries are matched to the page by position.
             let quoteMarker = line.range(of: "^(\\s{0,3}>)+", options: .regularExpression)
@@ -68,6 +70,18 @@ public struct TOCEntry: Identifiable {
                 continue
             }
             if inCodeBlock { continue }
+
+            // Skip %% comments %%; keep in step with blockCommentLength in obsidian.js.
+            if let open = content.range(of: "^ {0,3}%%", options: .regularExpression) {
+                if !content[open.upperBound...].contains("%%") {
+                    let following = lines[(lineNumber + 1)...]
+                    let reachable = quoteMarker == nil ? following : following.prefix {
+                        $0.range(of: "^\\s{0,3}>", options: .regularExpression) != nil
+                    }
+                    commentEnd = reachable.firstIndex { $0.contains("%%") } ?? commentEnd
+                }
+                continue
+            }
 
             if let match = trimmed.range(of: "^#{1,6}\\s+", options: .regularExpression) {
                 let level = trimmed[match].filter { $0 == "#" }.count

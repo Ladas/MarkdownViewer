@@ -313,6 +313,40 @@ html.dark-override ::-webkit-scrollbar-thumb {
     }
 }
 
+/* Obsidian: highlights, custom tasks and footnotes. */
+.markdown-body mark:not(.search-highlight) {
+    padding: 0 2px;
+    border-radius: 3px;
+    background: #fff8c5;
+    color: inherit;
+}
+
+.markdown-body .mv-task {
+    display: inline-block;
+    box-sizing: border-box;
+    width: 1.15em;
+    height: 1.15em;
+    border: 1px solid #818b98;
+    border-radius: 3px;
+    font-size: 0.8em;
+    font-weight: 600;
+    line-height: 1;
+    text-align: center;
+    vertical-align: 0.05em;
+}
+
+.markdown-body .mv-footnotes {
+    margin-top: 32px;
+    padding-top: 16px;
+    border-top: 1px solid #d1d9e0;
+    font-size: 0.875em;
+}
+
+@media (prefers-color-scheme: dark) {
+    .markdown-body mark:not(.search-highlight) { background: rgba(187, 128, 9, 0.4); }
+    .markdown-body .mv-footnotes { border-top-color: #30363d; }
+}
+
 /* Obsidian: callouts. Unlisted types (note, info, todo) use the default colour. */
 .callout { --callout-color: 9, 105, 218; }
 .callout[data-callout="abstract"],

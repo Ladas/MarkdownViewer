@@ -1,6 +1,8 @@
 // Obsidian-flavoured rendering: YAML frontmatter shown as a masthead, and
 // callouts built from blockquotes that start with [!type]. User text only
 // reaches the DOM through textContent or by moving already sanitized nodes.
+// Highlights, comments, footnotes, custom tasks and block IDs are parser
+// extensions; toHTML returns their HTML unsanitized, like marked.parse.
 window.MVObsidian = (function() {
     var MAX_VALUE_LENGTH = 2000;
     var MAX_MASTHEAD_LENGTH = 100000;
@@ -62,6 +64,249 @@ window.MVObsidian = (function() {
         if (!isFrontmatter(inner)) return null;
 
         return { yaml: inner.join('\n'), body: lines.slice(end + 1).join('\n') };
+    }
+
+    function escapeHTML(text) {
+        return text.replace(/[&<>"']/g, function(c) { return '&#' + c.charCodeAt(0) + ';'; });
+    }
+
+    // Length of the block comment at the start of the text, or 0. An unclosed
+    // comment is left visible rather than hiding the rest of the document.
+    // Keep in step with the comment handling in TOCEntry.parse.
+    function blockCommentLength(src) {
+        var open = /^ {0,3}%%/.exec(src);
+        if (!open) return 0;
+        var close = src.indexOf('%%', open[0].length);
+        if (close === -1) return 0;
+        var end = close + 2;
+        var rest = /^[ \t]*(?:\n|$)/.exec(src.slice(end));
+        if (rest) return end + rest[0].length;
+        // Text after a comment on the same line belongs to a paragraph.
+        return src.slice(0, close).indexOf('\n') === -1 ? 0 : end;
+    }
+
+    // Splits "[^id]: text" and its continuation lines off the start of the text.
+    function footnoteDefinition(src) {
+        var definition = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*/;
+        var match = definition.exec(src);
+        if (!match) return null;
+
+        var length = 0;
+        var content = [];
+        var indent = null;
+        while (length < src.length) {
+            var newline = src.indexOf('\n', length);
+            var next = newline === -1 ? src.length : newline + 1;
+            var line = src.slice(length, newline === -1 ? src.length : newline);
+            if (content.length === 0) {
+                content.push(line.slice(match[0].length));
+            } else if (line.trim() === '') {
+                var following = /^\s*\n( {2,}|\t)\S/.exec(src.slice(length - 1, length + 1000));
+                if (!following) break;
+                content.push('');
+            } else {
+                var leading = /^(?: {2,4}|\t)/.exec(line);
+                if (leading) {
+                    if (indent === null) indent = leading[0].length;
+                    content.push(line.slice(Math.min(indent, leading[0].length)));
+                } else if (content[content.length - 1] === '' || definition.test(line) ||
+                           /^ {0,3}(?:#{1,6}\s|>|[-*+]\s|\d+[.)]\s|```|~~~|\||%%|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/.test(line)) {
+                    break;
+                } else {
+                    content.push(line);
+                }
+            }
+            length = next;
+        }
+        return { raw: src.slice(0, length), id: match[1].toLowerCase(), text: content.join('\n') };
+    }
+
+    // Footnotes of the document being parsed: definitions by id, and the
+    // notes in order of first reference.
+    var footnotes = { definitions: new Map(), ordered: [] };
+
+    function footnoteNumber(note) {
+        if (!note.number) {
+            footnotes.ordered.push(note);
+            note.number = footnotes.ordered.length;
+        }
+        return note.number;
+    }
+
+    var EXTENSIONS = [{
+        name: 'mvBlockComment',
+        level: 'block',
+        start: function(src) {
+            var paragraph = src.search(/\n[ \t]*\n/);
+            var match = /\n {0,3}%%/.exec(paragraph === -1 ? src : src.slice(0, paragraph + 1));
+            return match ? match.index + 1 : undefined;
+        },
+        tokenizer: function(src) {
+            var length = blockCommentLength(src);
+            if (length > 0) return { type: 'mvBlockComment', raw: src.slice(0, length) };
+        },
+        renderer: function() { return ''; }
+    }, {
+        name: 'mvFootnoteDefinition',
+        level: 'block',
+        childTokens: ['tokens'],
+        tokenizer: function(src) {
+            var found = footnoteDefinition(src);
+            if (!found) return;
+            var token = { type: 'mvFootnoteDefinition', raw: found.raw, tokens: [] };
+            if (!footnotes.definitions.has(found.id)) {
+                footnotes.definitions.set(found.id, { tokens: token.tokens, isInline: false });
+            }
+            this.lexer.blockTokens(found.text, token.tokens);
+            return token;
+        },
+        renderer: function() { return ''; }
+    }, {
+        name: 'mvComment',
+        level: 'inline',
+        // Not after a digit, so that "100%% or 50%%" is left alone.
+        start: function(src) {
+            var match = /(^|[^\d%])%%/.exec(src);
+            return match ? match.index + match[1].length : undefined;
+        },
+        tokenizer: function(src) {
+            if (this.lexer.state.inRawBlock || src.slice(0, 2) !== '%%') return;
+            var close = src.indexOf('%%', 2);
+            if (close !== -1) return { type: 'mvComment', raw: src.slice(0, close + 2) };
+        },
+        renderer: function() { return ''; }
+    }, {
+        name: 'mvHighlight',
+        level: 'inline',
+        childTokens: ['tokens'],
+        // Not next to a word, so that "x==1 and y==2" is left alone.
+        start: function(src) {
+            var match = /(^|[^\w=])==[^\s=]/.exec(src);
+            return match ? match.index + match[1].length : undefined;
+        },
+        tokenizer: function(src) {
+            if (this.lexer.state.inRawBlock) return;
+            var match = /^==(?=[^\s=])((?:`[^`]*`|[^`])*?(?:`[^`]*`|[^\s=`]))==(?![\w=`])/.exec(src);
+            if (match) return { type: 'mvHighlight', raw: match[0], tokens: this.lexer.inlineTokens(match[1]) };
+        },
+        renderer: function(token) { return '<mark>' + this.parser.parseInline(token.tokens) + '</mark>'; }
+    }, {
+        name: 'mvFootnote',
+        level: 'inline',
+        start: function(src) {
+            var index = src.search(/\[\^|\^\[/);
+            return index === -1 ? undefined : index;
+        },
+        tokenizer: function(src) {
+            if (this.lexer.state.inRawBlock) return;
+            var reference = /^\[\^([^\]\s]+)\]/.exec(src);
+            if (reference) {
+                var note = footnotes.definitions.get(reference[1].toLowerCase());
+                if (note) return { type: 'mvFootnote', raw: reference[0], note: note };
+                return;
+            }
+            var inline = /^\^\[((?:[^\[\]]|\[[^\[\]]*\])+)\]/.exec(src);
+            if (inline) {
+                return {
+                    type: 'mvFootnote',
+                    raw: inline[0],
+                    note: { tokens: this.lexer.inlineTokens(inline[1]), isInline: true }
+                };
+            }
+        },
+        renderer: function(token) {
+            var isFirst = !token.note.number;
+            var number = footnoteNumber(token.note);
+            token.note.isReferenced = true;
+            return '<sup class="mv-fnref"><a href="#mv-fn-' + number + '"' +
+                (isFirst ? ' id="mv-fnref-' + number + '"' : '') + '>' + number + '</a></sup>';
+        }
+    }];
+
+    // "- [/] text": keeps the character, as its meaning is up to the author.
+    function markCustomTask(item) {
+        var block = item.tokens[0];
+        var first = block && block.tokens && block.tokens[0];
+        if (item.task || !first || first.type !== 'text') return;
+        var match = /^\[([^\s\]xX])\]\s+/u.exec(first.text);
+        if (!match) return;
+        first.text = first.text.slice(match[0].length);
+        var html = '<span class="mv-task">' + escapeHTML(match[1]) + '</span> ';
+        block.tokens.unshift({ type: 'html', raw: match[0], text: html });
+    }
+
+    // Turns a trailing "^block-id" into an anchor. Short or numeric ones are
+    // more likely exponents.
+    function markBlockID(token) {
+        var last = token.tokens && token.tokens[token.tokens.length - 1];
+        if (!last || last.type !== 'text') return;
+        var match = /(^|\s)\^(?=[\d-]*[A-Za-z])([A-Za-z0-9-]{3,})\s*$/.exec(last.text);
+        if (!match || (match[1] === '' && token.tokens.length > 1)) return;
+        last.text = last.text.slice(0, match.index).trimEnd();
+        var html = '<span id="^' + match[2] + '"></span>';
+        if (token.tokens.length === 1 && last.text === '') {
+            token.type = 'html';
+            token.text = html;
+        } else {
+            token.tokens.push({ type: 'html', raw: match[0], text: html });
+        }
+    }
+
+    var isExtended = false;
+
+    // Parses Markdown with the Obsidian extensions. The result is not sanitized.
+    function toHTML(markdown) {
+        if (!isExtended) {
+            marked.use({
+                extensions: EXTENSIONS,
+                walkTokens: function(token) {
+                    if (token.type === 'list_item') markCustomTask(token);
+                    if (token.type === 'paragraph' || token.type === 'text') markBlockID(token);
+                }
+            });
+            isExtended = true;
+        }
+
+        footnotes = { definitions: new Map(), ordered: [] };
+        var html = marked.parse(markdown);
+
+        // Notes can refer to further notes, so the list may grow meanwhile.
+        // Notes nobody refers to come last instead of vanishing.
+        var items = '';
+        function addPending(from) {
+            for (var i = from; i < footnotes.ordered.length; i++) {
+                var note = footnotes.ordered[i];
+                var body = note.isInline
+                    ? '<p>' + marked.Parser.parseInline(note.tokens) + '</p>'
+                    : marked.Parser.parse(note.tokens);
+                items += '<li id="mv-fn-' + (i + 1) + '">' + body +
+                    (note.isReferenced ? '<a class="mv-fnback" href="#mv-fnref-' + (i + 1) + '">\u21a9</a>' : '') + '</li>';
+            }
+            return i;
+        }
+        var done = addPending(0);
+        footnotes.definitions.forEach(function(note) {
+            if (note.tokens.length === 0) return;
+            footnoteNumber(note);
+            done = addPending(done);
+        });
+        return items ? html + '<section class="mv-footnotes"><ol>' + items + '</ol></section>' : html;
+    }
+
+    // Finishes what is simpler on the sanitized page: image sizes given as
+    // ![alt|100x50](url), and return links placed on a note's last line.
+    function finishInline(contentEl) {
+        contentEl.querySelectorAll('img[alt*="|"]').forEach(function(img) {
+            var match = /^(.*)\|(\d{1,5})(?:x(\d{1,5}))?$/.exec(img.alt);
+            if (!match) return;
+            img.alt = match[1];
+            img.setAttribute('width', match[2]);
+            if (match[3]) img.setAttribute('height', match[3]);
+        });
+        contentEl.querySelectorAll('.mv-footnotes .mv-fnback').forEach(function(link) {
+            var last = link.previousElementSibling;
+            if (last && last.nodeName === 'P') last.append(' ', link);
+        });
     }
 
     // Formats a parsed YAML value as one line. The length cap applies while
@@ -284,6 +529,16 @@ window.MVObsidian = (function() {
             callout.replaceWith(quote);
         });
 
+        cloneEl.querySelectorAll('mark').forEach(function(mark) {
+            var span = document.createElement('span');
+            span.style.backgroundColor = '#fff8c5';
+            while (mark.firstChild) span.appendChild(mark.firstChild);
+            mark.replaceWith(span);
+        });
+        cloneEl.querySelectorAll('.mv-task').forEach(function(task) {
+            task.replaceWith('[' + task.textContent + ']');
+        });
+
         cloneEl.querySelectorAll('.mv-masthead td').forEach(function(cell) {
             var tags = Array.from(cell.querySelectorAll('.mv-tag'));
             if (tags.length > 0) {
@@ -297,6 +552,8 @@ window.MVObsidian = (function() {
     }
 
     return {
+        toHTML: toHTML,
+        finishInline: finishInline,
         splitFrontmatter: splitFrontmatter,
         renderMasthead: renderMasthead,
         renderCallouts: renderCallouts,
