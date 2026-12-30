@@ -121,6 +121,38 @@ window.MVObsidian = (function() {
         return { raw: src.slice(0, length), id: match[1].toLowerCase(), text: content.join('\n') };
     }
 
+    // Text in which no highlight closes, so that a paragraph full of unclosed
+    // markers is searched once and not once per marker.
+    var withoutHighlightEnd = '';
+
+    // Position of the "==" closing the highlight at the start of the text, or
+    // -1. Skips code spans; the marker must follow text and end at a non-word.
+    function highlightEnd(src) {
+        if (withoutHighlightEnd.length >= src.length && withoutHighlightEnd.endsWith(src)) return -1;
+        var marker = /`+|=+/g;
+        marker.lastIndex = 2;
+        for (var match = marker.exec(src); match; match = marker.exec(src)) {
+            var run = match[0];
+            if (run.charAt(0) === '`') {
+                var close = marker.lastIndex;
+                do {
+                    close = src.indexOf(run, close);
+                    if (close === -1) break;
+                    var end = close + run.length;
+                    while (src.charAt(end) === '`') end++;
+                    var isSameLength = end - close === run.length;
+                    close = end;
+                } while (!isSameLength);
+                if (close !== -1) marker.lastIndex = close;
+            } else if (run.length === 2 && /\S/.test(src.charAt(match.index - 1)) &&
+                       !/[\w`]/.test(src.charAt(match.index + 2))) {
+                return match.index;
+            }
+        }
+        withoutHighlightEnd = src;
+        return -1;
+    }
+
     // Footnotes of the document being parsed: definitions by id, and the
     // notes in order of first reference.
     var footnotes = { definitions: new Map(), ordered: [] };
@@ -131,6 +163,17 @@ window.MVObsidian = (function() {
             note.number = footnotes.ordered.length;
         }
         return note.number;
+    }
+
+    // Position of the first marker not preceded by an excluded character, for
+    // the parser's "start" hooks. They run for every piece of text, so this
+    // avoids scanning the rest of the paragraph with a regular expression.
+    function markerStart(src, marker, excludedBefore) {
+        var index = src.indexOf(marker);
+        while (index > 0 && excludedBefore && excludedBefore.test(src.charAt(index - 1))) {
+            index = src.indexOf(marker, index + 1);
+        }
+        return index === -1 ? undefined : index;
     }
 
     var EXTENSIONS = [{
@@ -149,7 +192,6 @@ window.MVObsidian = (function() {
     }, {
         name: 'mvFootnoteDefinition',
         level: 'block',
-        childTokens: ['tokens'],
         tokenizer: function(src) {
             var found = footnoteDefinition(src);
             if (!found) return;
@@ -166,8 +208,7 @@ window.MVObsidian = (function() {
         level: 'inline',
         // Not after a digit, so that "100%% or 50%%" is left alone.
         start: function(src) {
-            var match = /(^|[^\d%])%%/.exec(src);
-            return match ? match.index + match[1].length : undefined;
+            return markerStart(src, '%%', /[\d%]/);
         },
         tokenizer: function(src) {
             if (this.lexer.state.inRawBlock || src.slice(0, 2) !== '%%') return;
@@ -178,24 +219,29 @@ window.MVObsidian = (function() {
     }, {
         name: 'mvHighlight',
         level: 'inline',
-        childTokens: ['tokens'],
         // Not next to a word, so that "x==1 and y==2" is left alone.
         start: function(src) {
-            var match = /(^|[^\w=])==[^\s=]/.exec(src);
-            return match ? match.index + match[1].length : undefined;
+            return markerStart(src, '==', /[\w=]/);
         },
         tokenizer: function(src) {
             if (this.lexer.state.inRawBlock) return;
-            var match = /^==(?=[^\s=])((?:`[^`]*`|[^`])*?(?:`[^`]*`|[^\s=`]))==(?![\w=`])/.exec(src);
-            if (match) return { type: 'mvHighlight', raw: match[0], tokens: this.lexer.inlineTokens(match[1]) };
+            if (!/^==[^\s=]/.test(src)) return;
+            var end = highlightEnd(src);
+            if (end === -1) return;
+            return {
+                type: 'mvHighlight',
+                raw: src.slice(0, end + 2),
+                tokens: this.lexer.inlineTokens(src.slice(2, end))
+            };
         },
         renderer: function(token) { return '<mark>' + this.parser.parseInline(token.tokens) + '</mark>'; }
     }, {
         name: 'mvFootnote',
         level: 'inline',
         start: function(src) {
-            var index = src.search(/\[\^|\^\[/);
-            return index === -1 ? undefined : index;
+            var reference = markerStart(src, '[^');
+            var inline = markerStart(src, '^[');
+            return inline === undefined || reference < inline ? reference : inline;
         },
         tokenizer: function(src) {
             if (this.lexer.state.inRawBlock) return;
@@ -252,23 +298,31 @@ window.MVObsidian = (function() {
         }
     }
 
+    // Used instead of marked's walkTokens, which copies its list of results
+    // for every token.
+    function markBlocks(tokens) {
+        tokens.forEach(function(token) {
+            if (token.type === 'list_item') markCustomTask(token);
+            if (token.type === 'paragraph' || token.type === 'text') markBlockID(token);
+            if (token.items) markBlocks(token.items);
+            if (token.tokens) markBlocks(token.tokens);
+        });
+    }
+
     var isExtended = false;
 
     // Parses Markdown with the Obsidian extensions. The result is not sanitized.
     function toHTML(markdown) {
         if (!isExtended) {
-            marked.use({
-                extensions: EXTENSIONS,
-                walkTokens: function(token) {
-                    if (token.type === 'list_item') markCustomTask(token);
-                    if (token.type === 'paragraph' || token.type === 'text') markBlockID(token);
-                }
-            });
+            marked.use({ extensions: EXTENSIONS });
             isExtended = true;
         }
 
         footnotes = { definitions: new Map(), ordered: [] };
-        var html = marked.parse(markdown);
+        withoutHighlightEnd = '';
+        var tokens = marked.lexer(markdown);
+        markBlocks(tokens);
+        var html = marked.parser(tokens);
 
         // Notes can refer to further notes, so the list may grow meanwhile.
         // Notes nobody refers to come last instead of vanishing.

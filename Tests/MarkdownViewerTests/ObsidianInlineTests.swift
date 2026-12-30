@@ -8,13 +8,13 @@ struct ObsidianInlineTests {
     // MARK: Highlights
 
     @Test func highlights() async throws {
-        let page = try await RenderedPage("a ==**bold** and `x == y`== b, ==two==.\n")
-        #expect(try await page.texts("mark") == ["bold and x == y", "two"])
+        let page = try await RenderedPage("a ==**bold** and `x == y`== b, ==two==, ==a ` b==.\n")
+        #expect(try await page.texts("mark") == ["bold and x == y", "two", "a ` b"])
         #expect(try await page.count("mark strong") == 1)
         #expect(try await page.count("mark code") == 1)
     }
 
-    @Test(arguments: ["if x==1 and y==2 then", "a == b == c", "`==code==`", "====", "==open", "`x`==`1` and `y`==`2`"])
+    @Test(arguments: ["if x==1 and y==2 then", "a == b == c", "`==code==`", "====", "==open", "`x`==`1` and `y`==`2`", "==a `b== c`"])
     func comparisonsAreNotHighlights(markdown: String) async throws {
         let page = try await RenderedPage(markdown + "\n")
         #expect(try await page.count("mark") == 0)
@@ -154,7 +154,7 @@ struct ObsidianInlineTests {
         #expect(try await page.count(".mv-footnotes") == 0)
     }
 
-    @Test(arguments: ["a ==b %%c [^d ^[e\\n\\n", "==a ", "a %%b ", "[^a ", "^[a ", "%%a\\n\\n", "[^a]: b\\n"])
+    @Test(arguments: ["a ==b %%c [^d ^[e\\n\\n", "==a ", "==a `b` ", "a %%b ", "[^a ", "^[a ", "%%a\\n\\n", "[^a]: b\\n"])
     func repeatedMarkersParseQuickly(unit: String) async throws {
         let page = try await RenderedPage("x\n")
         let milliseconds = try await page.eval("""
