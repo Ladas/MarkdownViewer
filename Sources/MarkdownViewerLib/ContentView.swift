@@ -636,14 +636,7 @@ public struct ContentView: View {
                 openNoteEditor()
             }
             .help("Add a review note — saved as ```review block in the file (Cmd+Shift+N)")
-            actionButton("Chat", icon: "ellipsis.message", active: showChat) {
-                showChat.toggle()
-            }
-            .help("Claude Chat (Cmd+Shift+K)")
-            actionButton(commentsButtonLabel, icon: "list.bullet.clipboard", active: showComments) {
-                showComments.toggle()
-            }
-            .help("Show/hide review comments panel with active and resolved notes")
+            PanelToggles(showChat: $showChat, showComments: $showComments, commentsLabel: commentsButtonLabel)
 
             Spacer()
 
