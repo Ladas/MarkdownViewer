@@ -636,10 +636,7 @@ public struct ContentView: View {
     private var actionBar: some View {
         HStack(spacing: 4) {
             // Left: navigation
-            actionButton("Contents", icon: "list.bullet.indent", active: showTOC) {
-                showTOC.toggle()
-            }
-            .help("Toggle table of contents sidebar (Ctrl+Cmd+T)")
+            ContentsToggle(showContents: $showTOC)
             if isGitRepo {
                 actionButton("Diff", icon: "arrow.left.arrow.right", active: showDiff) {
                     toggleDiff()

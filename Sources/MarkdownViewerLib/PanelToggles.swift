@@ -22,3 +22,19 @@ struct PanelToggles: View {
         .fixedSize()
     }
 }
+
+/// Contents sidebar switch, drawn like `PanelToggles`.
+struct ContentsToggle: View {
+    @Binding var showContents: Bool
+
+    var body: some View {
+        ControlGroup {
+            Toggle(isOn: $showContents) {
+                Label("Contents", systemImage: "list.bullet.indent")
+                    .labelStyle(.titleAndIcon)
+            }
+            .help("Show/hide table of contents sidebar (Ctrl+Cmd+T)")
+        }
+        .fixedSize()
+    }
+}

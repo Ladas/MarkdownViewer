@@ -57,4 +57,13 @@ struct PanelTogglesTests {
     func commentsLabel() throws {
         #expect(try control().label(forSegment: 1) == "3/1")
     }
+
+    @Test("Contents is a segment of its own that shows whether the sidebar is open")
+    func contentsToggle() throws {
+        for isOn in [false, true] {
+            window.contentView = NSHostingView(rootView: ContentsToggle(showContents: .constant(isOn)))
+            #expect(try selection() == [isOn])
+            #expect(try control().label(forSegment: 0) == "Contents")
+        }
+    }
 }
