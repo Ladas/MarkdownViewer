@@ -1195,6 +1195,7 @@
         if (_searchMarks.length > 0) {
             _currentIndex = 0;
             _searchMarks[0].classList.add('current');
+            MVObsidian.reveal(_searchMarks[0]);
             _searchMarks[0].scrollIntoView({behavior: 'smooth', block: 'center'});
         }
 
@@ -1213,6 +1214,7 @@
         }
 
         _searchMarks[_currentIndex].classList.add('current');
+        MVObsidian.reveal(_searchMarks[_currentIndex]);
         _searchMarks[_currentIndex].scrollIntoView({behavior: 'smooth', block: 'center'});
 
         return {total: _searchMarks.length, current: _currentIndex + 1};
@@ -1234,6 +1236,7 @@
     function scrollToHeading(index) {
         var headings = document.getElementById('content').querySelectorAll('h1, h2, h3, h4, h5, h6');
         if (index >= 0 && index < headings.length) {
+            MVObsidian.reveal(headings[index]);
             headings[index].scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
     }
@@ -1282,6 +1285,7 @@
         var targetId = href.substring(1);
         var target = document.getElementById(targetId);
         if (target) {
+            MVObsidian.reveal(target);
             target.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
     });

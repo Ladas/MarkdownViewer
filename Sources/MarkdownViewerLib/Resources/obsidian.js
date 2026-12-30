@@ -211,10 +211,20 @@ window.MVObsidian = (function() {
         });
     }
 
+    // Opens every folded block hiding the element. A summary is always
+    // visible, so its own block can stay closed.
+    function reveal(el) {
+        for (var node = el; node && node.parentElement; node = node.parentElement) {
+            var parent = node.parentElement;
+            if (parent.nodeName === 'DETAILS' && node.nodeName !== 'SUMMARY') parent.open = true;
+        }
+    }
+
     return {
         splitFrontmatter: splitFrontmatter,
         renderMasthead: renderMasthead,
         renderCallouts: renderCallouts,
-        closeFolded: closeFolded
+        closeFolded: closeFolded,
+        reveal: reveal
     };
 })();

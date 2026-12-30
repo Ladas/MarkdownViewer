@@ -275,3 +275,44 @@ struct CalloutTests {
         #expect(size.prefix(2).allSatisfy { $0 > 20 })
     }
 }
+
+@MainActor
+@Suite("Obsidian - Navigation into folded callouts")
+struct FoldedNavigationTests {
+    private func openStates(_ page: RenderedPage) async throws -> [Bool]? {
+        try await page.eval("""
+            Array.from(document.querySelectorAll('details.callout')).map(function(c) { return c.open; })
+            """) as? [Bool]
+    }
+
+    @Test func searchOpensOnlyTheCurrentMatch() async throws {
+        let page = try await RenderedPage("> [!note]- A\n> needle\n\ntext\n\n> [!note]- B\n> needle\n")
+        _ = try await page.eval("performSearch('needle')")
+        let afterSearch = try await openStates(page)
+        _ = try await page.eval("navigateSearch('next')")
+        let afterNext = try await openStates(page)
+        #expect(afterSearch == [true, false])
+        #expect(afterNext == [true, true])
+    }
+
+    @Test func matchInTitleLeavesCalloutClosed() async throws {
+        let page = try await RenderedPage("> [!note]- needle\n> body\n")
+        _ = try await page.eval("performSearch('needle')")
+        let states = try await openStates(page)
+        #expect(states == [false])
+    }
+
+    @Test func contentsClickOpens() async throws {
+        let page = try await RenderedPage("> [!note]- A\n> ## Inside\n")
+        _ = try await page.eval("scrollToHeading(0)")
+        let states = try await openStates(page)
+        #expect(states == [true])
+    }
+
+    @Test func anchorLinkOpens() async throws {
+        let page = try await RenderedPage("[go](#inside)\n\n> [!note]- A\n> ## Inside\n")
+        _ = try await page.eval("document.querySelector('#content a').click()")
+        let states = try await openStates(page)
+        #expect(states == [true])
+    }
+}
