@@ -15,6 +15,8 @@
     <script>/* {{MARKED_JS}} */</script>
     <script>/* {{MERMAID_JS}} */</script>
     <script>/* {{HLJS_JS}} */</script>
+    <script>/* {{JSYAML_JS}} */</script>
+    <script>/* {{OBSIDIAN_JS}} */</script>
 </head>
 <body>
     <article class="markdown-body" id="content"></article>
@@ -30,7 +32,8 @@
         }
 
         if (typeof marked !== 'undefined') {
-            var rawHTML = marked.parse(markdown);
+            var frontmatter = window.MVObsidian ? MVObsidian.splitFrontmatter(markdown) : null;
+            var rawHTML = marked.parse(frontmatter ? frontmatter.body : markdown);
             if (typeof DOMPurify !== 'undefined') {
                 rawHTML = DOMPurify.sanitize(rawHTML, {
                     FORBID_TAGS: ['foreignObject'],
@@ -62,6 +65,10 @@
                             hljs.highlightElement(el);
                         }
                     });
+                }
+
+                if (frontmatter) {
+                    MVObsidian.renderMasthead(frontmatter.yaml, document.getElementById('content'));
                 }
             } else {
                 // Fail closed: refuse to render unsanitized HTML

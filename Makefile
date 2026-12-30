@@ -28,6 +28,7 @@ DOMPURIFY_VERSION = 3.2.4
 GH_MARKDOWN_CSS_VERSION = 5.8.1
 HLJS_VERSION = 11.11.1
 FA_VERSION = 6.7.2
+JSYAML_VERSION = 5.6.2
 
 deps:
 	@mkdir -p $(VENDOR_DIR)
@@ -37,6 +38,8 @@ deps:
 	@curl -sL "https://cdn.jsdelivr.net/npm/mermaid@$(MERMAID_VERSION)/dist/mermaid.min.js" -o $(VENDOR_DIR)/mermaid.min.js
 	@echo "Downloading DOMPurify@$(DOMPURIFY_VERSION)..."
 	@curl -sL "https://cdn.jsdelivr.net/npm/dompurify@$(DOMPURIFY_VERSION)/dist/purify.min.js" -o $(VENDOR_DIR)/purify.min.js
+	@echo "Downloading js-yaml@$(JSYAML_VERSION)..."
+	@curl -sL "https://cdn.jsdelivr.net/npm/js-yaml@$(JSYAML_VERSION)/dist/browser/js-yaml.umd.min.js" -o $(VENDOR_DIR)/js-yaml.min.js
 	@echo "Downloading github-markdown-css@$(GH_MARKDOWN_CSS_VERSION)..."
 	@curl -sL "https://cdn.jsdelivr.net/npm/github-markdown-css@$(GH_MARKDOWN_CSS_VERSION)/github-markdown.css" -o $(VENDOR_DIR)/github-markdown.css
 	@echo "Downloading highlight.js@$(HLJS_VERSION)..."

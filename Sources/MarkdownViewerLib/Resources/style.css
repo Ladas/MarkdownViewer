@@ -245,3 +245,62 @@ html.light-override ::-webkit-scrollbar-thumb {
 html.dark-override ::-webkit-scrollbar-thumb {
     background: #484f58;
 }
+
+/* Obsidian: frontmatter masthead */
+.markdown-body .mv-title {
+    font-size: 2em;
+    font-weight: 600;
+    line-height: 1.25;
+    margin: 0 0 16px;
+}
+
+.markdown-body table.mv-masthead {
+    display: table;
+    width: 100%;
+    margin: 0 0 24px;
+    padding: 0 0 12px;
+    border-collapse: separate;
+    border-bottom: 1px solid #d0d7de;
+    font-size: 0.85em;
+    color: #656d76;
+}
+
+.markdown-body table.mv-masthead tr,
+.markdown-body table.mv-masthead tr:nth-child(2n) {
+    background: transparent;
+    border: none;
+}
+
+.markdown-body table.mv-masthead td {
+    background: transparent;
+    border: none;
+    padding: 2px 16px 2px 0;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.markdown-body table.mv-masthead .mv-key {
+    width: 1%;
+    white-space: nowrap;
+    opacity: 0.8;
+}
+
+.markdown-body .mv-tag {
+    display: inline-block;
+    margin: 0 6px 2px 0;
+    padding: 0 8px;
+    border-radius: 10px;
+    background: rgba(9, 105, 218, 0.1);
+    color: #0969da;
+}
+
+@media (prefers-color-scheme: dark) {
+    .markdown-body table.mv-masthead {
+        border-bottom-color: #30363d;
+        color: #8d96a0;
+    }
+    .markdown-body .mv-tag {
+        background: rgba(68, 147, 248, 0.15);
+        color: #4493f8;
+    }
+}
