@@ -220,11 +220,59 @@ window.MVObsidian = (function() {
         }
     }
 
+    // Opens folded callouts containing diagrams, which cannot be measured
+    // while hidden. Returns a function that folds them again.
+    function openForMeasuring(contentEl) {
+        var opened = Array.from(contentEl.querySelectorAll('details.callout:not([open])')).filter(function(callout) {
+            return callout.querySelector('svg') !== null;
+        });
+        opened.forEach(function(callout) { callout.open = true; });
+        return function() {
+            opened.forEach(function(callout) { callout.open = false; });
+        };
+    }
+
+    // Google Docs keeps neither classes nor <details>, so rewrite callouts
+    // as blockquotes and pills as text. Colours are read from the live page.
+    function flattenForDocs(cloneEl, liveEl) {
+        var live = liveEl.querySelectorAll('.callout');
+        Array.from(cloneEl.querySelectorAll('.callout')).forEach(function(callout, i) {
+            var color = window.getComputedStyle(live[i].querySelector('.callout-title')).color;
+            var font = document.createElement('font');
+            font.setAttribute('color', rgbToHex(color));
+            var titleText = callout.querySelector('.callout-title-text');
+            while (titleText.firstChild) font.appendChild(titleText.firstChild);
+
+            var quote = document.createElement('blockquote');
+            quote.appendChild(document.createElement('p'))
+                .appendChild(document.createElement('b'))
+                .appendChild(font);
+            var content = Array.from(callout.children).filter(function(child) {
+                return child.classList.contains('callout-content');
+            })[0];
+            while (content && content.firstChild) quote.appendChild(content.firstChild);
+            callout.replaceWith(quote);
+        });
+
+        cloneEl.querySelectorAll('.mv-masthead td').forEach(function(cell) {
+            var tags = Array.from(cell.querySelectorAll('.mv-tag'));
+            if (tags.length > 0) {
+                cell.textContent = tags.map(function(tag) { return tag.textContent; }).join(', ');
+            }
+            cell.style.cssText = 'border:none;padding:2pt 12pt 2pt 0;vertical-align:top;color:#656d76';
+        });
+        cloneEl.querySelectorAll('.mv-title').forEach(function(title) {
+            title.style.cssText = 'font-size:24pt;font-weight:bold';
+        });
+    }
+
     return {
         splitFrontmatter: splitFrontmatter,
         renderMasthead: renderMasthead,
         renderCallouts: renderCallouts,
         closeFolded: closeFolded,
-        reveal: reveal
+        reveal: reveal,
+        openForMeasuring: openForMeasuring,
+        flattenForDocs: flattenForDocs
     };
 })();

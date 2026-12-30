@@ -660,6 +660,23 @@
     // keepSVG=true: preserve inline SVGs (for HTML copy — animations survive)
     // keepSVG=false: convert all SVGs to PNG (for GDoc copy — static images)
     async function prepareCleanContent(keepSVG) {
+        var refold = MVObsidian.openForMeasuring(document.getElementById('content'));
+        try {
+            return await buildCleanContent(keepSVG);
+        } finally {
+            refold();
+        }
+    }
+
+    // First match outside the masthead, whose muted styling must not be
+    // mistaken for the theme's table and link colours.
+    function firstInDocument(content, selector) {
+        return Array.from(content.querySelectorAll(selector)).filter(function(el) {
+            return !el.closest('.mv-masthead');
+        })[0] || null;
+    }
+
+    async function buildCleanContent(keepSVG) {
         var content = document.getElementById('content');
 
         // Convert mermaid SVGs to PNG (unless keepSVG)
@@ -702,6 +719,10 @@
             clone.querySelectorAll('.mermaid-copy-btn').forEach(function(b) { b.remove(); });
         }
 
+        // Folded content must not get lost; the icon font is not exported
+        clone.querySelectorAll('details').forEach(function(d) { d.setAttribute('open', ''); });
+        clone.querySelectorAll('.callout-icon').forEach(function(i) { i.remove(); });
+
         // Remove review note edit buttons from clone
         clone.querySelectorAll('.review-note-edit').forEach(function(b) { b.remove(); });
         // Remove SVG copy buttons from clone
@@ -732,8 +753,8 @@
 
         // Inline computed styles for Google Docs compatibility
         // Uses getComputedStyle on live DOM to pick up theme colors
-        function cs(selector, idx) {
-            var el = content.querySelectorAll(selector)[idx || 0];
+        function cs(selector) {
+            var el = firstInDocument(content, selector);
             return el ? window.getComputedStyle(el) : null;
         }
 
@@ -775,7 +796,7 @@
             thBgHex = '#' + [br2,bg3,bb2].map(function(c){ return ('0'+Math.round(c+(255-c)*0.8).toString(16)).slice(-2); }).join('');
         }
 
-        clone.querySelectorAll('table').forEach(function(table) {
+        clone.querySelectorAll('table:not(.mv-masthead)').forEach(function(table) {
             table.setAttribute('border', '1');
             table.setAttribute('cellpadding', '8');
             table.setAttribute('cellspacing', '0');
@@ -789,7 +810,7 @@
             th.setAttribute('bgcolor', thBgHex);
             th.style.cssText = 'padding:8px 12px;font-weight:600;text-align:left;color:' + thColorHex + ';background-color:' + thBgHex;
         });
-        clone.querySelectorAll('td').forEach(function(td) {
+        clone.querySelectorAll('td:not(.mv-key):not(.mv-value)').forEach(function(td) {
             td.style.cssText = 'padding:8px 12px;text-align:left;vertical-align:top;background-color:transparent';
         });
         clone.querySelectorAll('pre').forEach(function(pre) {
@@ -932,7 +953,7 @@
 
             // Sample all theme colors from live DOM so GDoc copy matches preview
             function cs(sel) {
-                var el = content.querySelector(sel);
+                var el = firstInDocument(content, sel);
                 return el ? window.getComputedStyle(el) : {};
             }
             var thBg = rgbToHex((cs('th') || {}).backgroundColor || '#f6f8fa');
@@ -949,8 +970,11 @@
             var bqColor = rgbToHex((cs('blockquote') || {}).color || '#555');
             // Sample alternating row background from live DOM
             var altRowBg = '#f6f8fa';
-            var evenRow = content.querySelector('tr:nth-child(2n) td');
+            var evenRow = firstInDocument(content, 'tr:nth-child(2n) td');
             if (evenRow) altRowBg = rgbToHex(window.getComputedStyle(evenRow).backgroundColor || '#f6f8fa');
+
+            MVObsidian.flattenForDocs(clone, content);
+            var allRows = clone.querySelectorAll('table:not(.mv-masthead) tr');
 
             // Strip classes/ids but keep heading ids for TOC anchor links
             clone.querySelectorAll('[class],[id]').forEach(function(el) {
@@ -983,7 +1007,6 @@
             });
 
             // Regular cells with theme alternating row colors
-            var allRows = clone.querySelectorAll('tr');
             for (var ri = 0; ri < allRows.length; ri++) {
                 var cells = allRows[ri].querySelectorAll('td');
                 for (var ci = 0; ci < cells.length; ci++) {

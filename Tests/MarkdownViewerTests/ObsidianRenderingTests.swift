@@ -316,3 +316,92 @@ struct FoldedNavigationTests {
         #expect(states == [true])
     }
 }
+
+@MainActor
+@Suite("Obsidian - Copy and export")
+struct ObsidianExportTests {
+    private let table = "| H | I |\n|---|---|\n| a | b |\n| c | d |\n"
+
+    /// HTML the Google Docs copy would put on the clipboard.
+    private func docsHTML(_ page: RenderedPage) async throws -> String {
+        _ = try await page.eval("void (window.postToHandler = function(name, body) { window.posted = body; })")
+        _ = try await page.eval("copyForGoogleDocs()")
+        return try await page.eval("window.posted") as? String ?? ""
+    }
+
+    @Test func exportExpandsFolded() async throws {
+        let page = try await RenderedPage("> [!note]- T\n> hidden body\n")
+        let html = try await page.eval("buildStandaloneHTML('light')") as? String ?? ""
+        let article = html.components(separatedBy: "<article").last ?? ""
+        let liveOpen = try await page.eval("document.querySelector('details').open") as? Bool
+        #expect(article.range(of: "<details[^>]* open", options: .regularExpression) != nil)
+        #expect(article.contains("hidden body"))
+        #expect(!article.contains("callout-icon"))
+        #expect(liveOpen == false)
+    }
+
+    @Test func exportKeepsMastheadUnboxed() async throws {
+        let page = try await RenderedPage("---\ntype: x\n---\n\n\(table)")
+        let html = try await page.eval("buildStandaloneHTML('light')") as? String ?? ""
+        #expect(html.contains("<table class=\"mv-masthead\"><tbody>"))
+        #expect(html.contains("<td class=\"mv-value\">x</td>"))
+    }
+
+    @Test func docsCopyFlattensCallouts() async throws {
+        let page = try await RenderedPage("> [!warning]- Careful\n> body\n>\n> > [!tip] Inner\n> > deep\n")
+        let html = try await docsHTML(page)
+        #expect(html.components(separatedBy: "<blockquote").count == 3)
+        #expect(html.range(of: "<b><font color=\"#[0-9a-f]{6}\">Careful</font></b>", options: .regularExpression) != nil)
+        #expect(html.contains(">Inner</font></b>"))
+        #expect(html.contains("deep"))
+        #expect(!html.contains("<details"))
+        #expect(!html.contains("<summary"))
+    }
+
+    @Test func docsCopySeparatesTags() async throws {
+        let page = try await RenderedPage("---\ntags: [tool, go]\n---\n\n# A\n")
+        let html = try await docsHTML(page)
+        #expect(html.contains(">tool, go</td>"))
+    }
+
+    @Test func docsCopyColoursIgnoreMasthead() async throws {
+        let theme = "#content th { background: rgb(1,2,3); color: rgb(4,5,6); } "
+            + "#content table:not(.mv-masthead) td { border: 1px solid rgb(7,8,9); } "
+            + "#content table:not(.mv-masthead) tr:nth-child(2n) td { background: rgb(10,11,12); }"
+        var tables: [String] = []
+        for frontmatter in ["", "---\ntype: x\n---\n\n"] {
+            let page = try await RenderedPage(frontmatter + table)
+            _ = try await page.eval("setThemeCSS('\(theme)')")
+            let html = try await docsHTML(page)
+            tables.append(html.components(separatedBy: "<table").last ?? "")
+        }
+        #expect(tables[0].contains("rgb(7, 8, 9)") || tables[0].contains("#070809"))
+        #expect(tables[0] == tables[1])
+    }
+
+    @Test func foldedMermaidExportsLikeAnOpenOne() async throws {
+        var images: [String] = []
+        for fold in ["+", "-"] {
+            let page = try await RenderedPage("> [!note]\(fold) D\n> ```mermaid\n> graph TD; A-->B\n> ```\n")
+            try await page.wait(for: """
+                !!document.querySelector('.callout svg') && document.querySelector('details').open === \(fold == "+")
+                """)
+            // The exact rendered pixels depend on Mermaid's generated ids, so compare sizes.
+            _ = try await page.eval("""
+                void (window.sizes = [], window.realToPng = svgToPngDataUrl,
+                    window.svgToPngDataUrl = function(svg) {
+                        var box = svg.getBoundingClientRect();
+                        window.sizes.push(Math.round(box.width) + 'x' + Math.round(box.height));
+                        return window.realToPng(svg);
+                    })
+                """)
+            let html = try await docsHTML(page)
+            #expect(html.contains("src=\"data:image/png"))
+            images.append((try await page.eval("window.sizes") as? [String] ?? []).joined())
+            let stillOpen = try await page.eval("document.querySelector('details').open") as? Bool
+            #expect(stillOpen == (fold == "+"))
+        }
+        #expect(images[0] == images[1])
+        #expect(!images[0].hasPrefix("0x"))
+    }
+}
