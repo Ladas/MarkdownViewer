@@ -140,3 +140,31 @@ struct MastheadTests {
         #expect(text.hasSuffix("…"))
     }
 }
+
+@MainActor
+@Suite("Obsidian - Contents and Frontmatter")
+struct TOCFrontmatterTests {
+    private let withComment = "---\ntype: x\n# note\n---\n# A\n## B"
+
+    @Test func yamlCommentIsNotAHeading() {
+        let entries = TOCEntry.parse(from: withComment)
+        #expect(entries.map(\.title) == ["A", "B"])
+        #expect(entries.map(\.id) == [0, 1])
+    }
+
+    @Test func crlfFrontmatter() {
+        let text = "\u{FEFF}" + withComment.replacingOccurrences(of: "\n", with: "\r\n")
+        #expect(TOCEntry.parse(from: text).map(\.title) == ["A", "B"])
+    }
+
+    @Test(arguments: ["---\n# A\n\n---\n# B", "---\n\nprose\n\n# A\n\n---\n# B", "---\ntype: x\n# A\n# B"])
+    func horizontalRuleKeepsHeadings(markdown: String) {
+        #expect(TOCEntry.parse(from: markdown).map(\.title) == ["A", "B"])
+    }
+
+    @Test func indexesMatchDOM() async throws {
+        let page = try await RenderedPage(withComment)
+        let headings = try await page.texts(":is(h1, h2, h3, h4, h5, h6)")
+        #expect(headings == TOCEntry.parse(from: withComment).map(\.title))
+    }
+}

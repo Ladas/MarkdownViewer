@@ -52,7 +52,7 @@ public struct TOCEntry: Identifiable {
         var index = 0
         var inCodeBlock = false
 
-        for line in markdown.components(separatedBy: "\n") {
+        for line in bodyLines(of: markdown) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
 
             if trimmed.hasPrefix("```") {
@@ -73,6 +73,27 @@ public struct TOCEntry: Identifiable {
             }
         }
         return entries
+    }
+
+    /// Lines of the document without its YAML frontmatter, whose `#` comments
+    /// would otherwise be listed as headings. Keep this rule in step with
+    /// `splitFrontmatter` in obsidian.js.
+    static func bodyLines(of markdown: String) -> [String] {
+        let text = markdown.hasPrefix("\u{FEFF}") ? String(markdown.dropFirst()) : markdown
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+
+        func isFence(_ line: String) -> Bool {
+            line.range(of: "^---[ \\t]*$", options: .regularExpression) != nil
+        }
+        guard isFence(lines[0]), let end = lines.dropFirst().firstIndex(where: isFence) else { return lines }
+
+        let filled = lines[1..<end].filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        if !filled.isEmpty {
+            guard let firstEntry = filled.first(where: { !$0.hasPrefix("#") }),
+                  firstEntry.range(of: "^[^\\s:][^:]*:(\\s|$)", options: .regularExpression) != nil
+            else { return lines }
+        }
+        return Array(lines[(end + 1)...])
     }
 }
 
