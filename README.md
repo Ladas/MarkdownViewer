@@ -19,6 +19,8 @@ As AI-assisted development tools like Claude Code become the primary way to writ
 
 - **Markdown rendering** with GitHub-flavored styling (tables, task lists, code blocks)
 - **Mermaid diagrams** rendered inline (flowcharts, sequence diagrams, etc.)
+- **Obsidian masthead** — YAML frontmatter shown as a compact property table, with tags as pills
+- **Obsidian callouts** — `> [!note]` and all other built-in types and aliases, including foldable and nested ones
 - **Table of Contents** sidebar (Ctrl+Cmd+T) with heading navigation
 - **Git diff view** (Cmd+D) to compare against HEAD or remote refs
 - **File watcher** automatically reloads when the file changes externally
@@ -184,8 +186,9 @@ Sources/
     GitHelper.swift             # Git diff operations and diff-to-HTML rendering
     Resources/
       template.html             # HTML template with rendering, search, copy, export JS
+      obsidian.js               # Frontmatter masthead and callouts
       style.css                 # GitHub-flavored CSS with dark mode + appearance overrides
-      vendor/                   # Downloaded: marked.js, mermaid.js, DOMPurify, github-markdown.css
+      vendor/                   # Downloaded: marked.js, mermaid.js, DOMPurify, js-yaml, github-markdown.css
   MarkdownViewer/
     MarkdownViewerApp.swift     # @main entry point, menu commands
 Tests/
@@ -203,6 +206,7 @@ Downloaded at build time via `make deps` (not included in repo):
 | [marked](https://github.com/markedjs/marked) | 15.0.8 | 39 KB | Markdown to HTML |
 | [mermaid](https://github.com/mermaid-js/mermaid) | 11.4.1 | 2.5 MB | Diagram rendering |
 | [DOMPurify](https://github.com/cure53/DOMPurify) | 3.2.4 | 22 KB | HTML sanitization (XSS prevention) |
+| [js-yaml](https://github.com/nodeca/js-yaml) | 5.6.2 | 64 KB | Frontmatter parsing |
 | [github-markdown-css](https://github.com/sindresorhus/github-markdown-css) | 5.8.1 | 29 KB | GitHub-flavored styling |
 
 All resources are bundled in the app. **No network access at runtime.**
